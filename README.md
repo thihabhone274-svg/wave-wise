@@ -74,3 +74,34 @@ The included tests cover activity time normalisation and overlap detection. They
 ## Next improvements
 
 Recover backend setup scripts, add fictional demo data and screenshots, verify a complete planning workflow, improve error/empty states, and extend tests around budget calculations and account data separation.
+
+## Engineering portfolio — architecture and development roadmap
+
+### System reasoning
+
+The prototype separates interface interactions, planner calculations and hosted data operations. A conceptual request flow is UI event → JavaScript validation/state → Supabase client/API → database and access policies → response → updated UI. Local planner calculations need not require a network call; persistent user data does. The present implementation is a learning prototype, not a verified clean layered architecture.
+
+**Key trade-off:** a hosted backend reduces server setup work but creates dependencies on network availability, backend schema and access policy correctness. A browser publishable key is not a security boundary; authorization must be enforced by backend policies.
+
+### Proposed V2 product decisions (not implemented claims)
+
+- Treat total budget, nights, travellers and travel purpose as explicit planning inputs. Defaults should remain editable.
+- Calculate accommodation across the stay (nightly price × nights × applicable rooms), rather than treating a nightly quote as a total.
+- Explore a configurable accommodation allocation of 35–65% of overall budget; divide the allocated stay budget by nights and account for room requirements. This is a proposed recommendation heuristic, not an established optimal rule.
+- Allocate remaining budget to transport and activities according to preferences and trip purpose. Avoid presenting food estimates as guaranteed costs.
+- Explain why a recommendation fits, allow manual overrides and handle insufficient catalog results gracefully.
+
+### Quality and investigation plan
+
+| Concern | Evidence to collect |
+| --- | --- |
+| Budget correctness | Unit tests for nights, rooms, travellers, zero/invalid inputs and boundary rounding |
+| Scheduling | Existing timing regression tests plus end-to-end checks |
+| Authorization | Test guest/user isolation and row-level security with separate synthetic accounts |
+| Reliability | Simulate offline requests, timeouts and empty/error responses |
+| Reproducibility | Version database schema, seed fictional catalog data and document setup |
+| Maintainability | Separate UI, planner domain rules and data access incrementally |
+
+Do not treat a proposed test as a passed test. Record inputs, observed results and environment alongside each future experiment.
+
+Related projects: [Dental Clinic V1](https://github.com/thihabhone274-svg/dental-clinic-v1) · [EC Manager](https://github.com/thihabhone274-svg/EC_Manager).
