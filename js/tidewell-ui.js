@@ -416,10 +416,29 @@ function compareClusterHTML(){
 
 const Nav = {
   page:'explore',param:null,searchQuery:'',
-  onGlobalSearch(v){ this.searchQuery=(v||'').trim().toLowerCase(); this.refresh(); },
+  clearSearch(){ this.searchQuery=''; const input=document.getElementById('globalSearch'), box=document.getElementById('contextResults'); if(input)input.value=''; if(box){box.hidden=true;box.replaceChildren();} },
+  updateSearch(){ this.clearSearch(); const wrap=document.getElementById('contextSearch'),input=document.getElementById('globalSearch'); if(!wrap||!input)return;const label=ProductUX.searchLabel(this.page,Pages._build?.step,!!activePlan());wrap.hidden=!label;if(label){input.placeholder=label;input.setAttribute('aria-label',label);} },
+  onGlobalSearch(v){
+    this.searchQuery=v;const box=document.getElementById('contextResults');if(!box)return;box.replaceChildren();box.hidden=!String(v).trim();if(box.hidden)return;
+    const annotate=(x,route)=>({...x,route,destinationName:destById(x.destination).name,providerName:providerName(x.provider)});
+    const serviceRows=(items,route)=>items.map(x=>annotate(x,route||(x.category==='Restaurant'?'restaurant':'service')));
+    const packages=()=>PACKAGES.map(x=>annotate(x,'package'));
+    const destinations=()=>DESTINATIONS.map(x=>({...x,route:'destination',category:'Beach'}));
+    let rows=[];
+    if(this.page==='explore')rows=[...destinations(),...serviceRows(SERVICES),...packages()];
+    else if(this.page==='destination')rows=[...serviceRows(SERVICES.filter(x=>x.destination===this.param)),...packages().filter(x=>x.destination===this.param)];
+    else if(this.page==='packages')rows=packages();
+    else if(this.page==='restaurants')rows=serviceRows(SERVICES.filter(x=>x.category==='Restaurant'&&(!this.param||x.destination===this.param)));
+    else if(this.page==='build'&&Pages._build.step===2&&activePlan())rows=serviceRows(SERVICES.filter(x=>x.destination===activePlan().destination&&['Hotel','Transport','Activity','Restaurant'].includes(x.category)), 'drawer').map(x=>x.category==='Restaurant'?{...x,route:'restaurant'}:x);
+    else if(this.page==='plans'&&!State.isGuest)rows=State.plans.map(x=>annotate(x,'plan'));
+    else if(this.page==='saved'&&!State.isGuest)rows=[...destinations(),...serviceRows(SERVICES),...packages()].filter(x=>State.saved.includes(x.id));
+    else if(this.page==='map')rows=serviceRows(Pages._mapGetItems(),'map-focus');
+    const results=ProductUX.search(rows,v);if(!results.length){const p=document.createElement('p');p.textContent='No matches in this section.';box.append(p);return;}
+    for(const r of results){const b=document.createElement('button');b.type='button';b.className='context-result';const title=document.createElement('b');title.textContent=r.name;const meta=document.createElement('small');meta.textContent=[r.category||r.status||'Package',r.destinationName==='Unknown destination'?'':r.destinationName].filter(Boolean).join(' · ');b.append(title,meta);b.onclick=()=>{this.clearSearch();if(r.route==='drawer')Drawer.open(r.id);else if(r.route==='map-focus')Pages._mapSelect(r.id);else this.go(r.route,r.id);};box.append(b);}
+  },
   go(page,param){
     if(State.isGuest && GUEST_LOCKED.indexOf(page)>=0){ Auth.gate(GUEST_LOCK_LABEL[page]||'do that'); return; }
-    this.page=page; this.param=param||null;
+    this.page=page; this.param=param||null; this.clearSearch();
     document.querySelectorAll('.sb-item').forEach(a=>a.classList.toggle('active',a.dataset.p===page||SIDEBAR_GROUP_MAP[page]===a.dataset.p));
     document.querySelectorAll('.bottom-nav a').forEach(a=>a.classList.toggle('active',a.dataset.p===page||SIDEBAR_GROUP_MAP[page]===a.dataset.p));
     const host=document.getElementById('viewHost');
@@ -429,7 +448,7 @@ const Nav = {
     paintIcons(host); UI.reveal(host);
     if(window.MTPReactions) MTPReactions.hydrateVisible();
     this.renderSidebarPlanCard();
-    this.updateGuestUI();
+    this.updateGuestUI(); this.updateSearch();
   },
   /* Lightweight re-render for small state changes (toggling a save, marking an
      item's status, submitting feedback, switching theme). Re-runs the current
@@ -440,7 +459,7 @@ const Nav = {
     const fn=Pages[this.page]; if(fn) fn(host,this.param);
     paintIcons(host);
     if(window.MTPReactions) MTPReactions.hydrateVisible();
-    this.renderSidebarPlanCard();
+    this.renderSidebarPlanCard(); this.updateSearch();
   },
   renderSidebarPlanCard(){ const box=document.getElementById('sbPlanCard'); if(!box) return;
     if(State.isGuest){ box.innerHTML='<div class="sb-plan-card" style="cursor:pointer" onclick="Auth.gate(\'build a trip\')"><span class="k">'+ic('lock')+' Guest mode</span><b>Sign in to plan</b><p style="font-size:.76rem;opacity:.7;margin-top:4px">Create a free account to start building a trip.</p></div>'; paintIcons(box); return; }
@@ -909,11 +928,11 @@ Pages.destination = function(root,id){
 };
 
 /* ---------------- SERVICES LISTING (Filter Services — browse) ---------------- */
-Pages._svcState={cat:'All',maxP:250000,facs:[],q:'',sort:'top'};
+Pages._svcState={cat:'All',maxP:null,facs:[],q:'',sort:'top'};
 Pages.services = function(root){
-  const st=Pages._svcState;
+  const st=Pages._svcState; const maxPrice=Math.max(250000,...SERVICES.map(s=>Math.ceil((Number(s.price)||0)/5000)*5000)); if(st.maxP==null)st.maxP=maxPrice;
   const CATS=[['All','layers','All Services'],['Hotel','building','Hotels'],['Transport','bus','Transport'],['Activity','waves','Activities'],['Restaurant','utensils','Restaurants']];
-  const getList=()=>{ let list=SERVICES.filter(s=>(st.cat==='All'?s.category!=='Restaurant':s.category===st.cat) && s.price<=st.maxP && (!st.q||s.name.toLowerCase().indexOf(st.q.toLowerCase())>=0) && (!st.facs.length||st.facs.every(f=>(s.facilities||[]).indexOf(f)>=0)));
+  const getList=()=>{ let list=SERVICES.filter(s=>(st.cat==='All'?s.category!=='Restaurant':s.category===st.cat) && s.price<=st.maxP && s.isActive!==false && ProductUX.match({...s,destinationName:destById(s.destination).name,providerName:providerName(s.provider)},st.q) && (!st.facs.length||st.facs.every(f=>(s.facilities||[]).indexOf(f)>=0)));
     if(st.sort==='price-asc') list.sort((a,b)=>a.price-b.price); else if(st.sort==='price-desc') list.sort((a,b)=>b.price-a.price); else list.sort((a,b)=>b.rating-a.rating);
     return list; };
   const facOpts=['Wi-Fi','Pool','Restaurant','Parking','Air Conditioning'];
@@ -924,7 +943,7 @@ Pages.services = function(root){
   +'<aside class="card-surface reveal" style="padding:20px;position:sticky;top:96px;display:flex;flex-direction:column;gap:20px">'
   +'<div class="field"><label>Search</label><input id="svcSearch" placeholder="Search by name\u2026" value="'+esc(st.q)+'"></div>'
   +'<div><label style="font-size:.78rem;font-weight:700;color:var(--ink-soft);display:block;margin-bottom:8px">Category</label><div style="display:flex;flex-direction:column;gap:6px">'+CATS.map(c=>'<button class="tab-btn" style="justify-content:flex-start" data-svccat="'+c[0]+'">'+ic(c[1])+c[2]+'</button>').join('')+'</div></div>'
-  +'<div class="field"><label>Max price <span style="color:var(--faint);font-weight:500">(per night / way)</span></label><input type="range" id="svcPrice" min="0" max="250000" step="5000" value="'+st.maxP+'"><div style="display:flex;justify-content:space-between;font-size:.76rem;color:var(--mist)"><span>0</span><span id="svcPriceV">'+money(st.maxP)+' MMK</span></div></div>'
+  +'<div class="field"><label>Max price <span style="color:var(--faint);font-weight:500">(per night / way)</span></label><input type="range" id="svcPrice" min="0" max="'+maxPrice+'" step="5000" value="'+st.maxP+'"><div style="display:flex;justify-content:space-between;font-size:.76rem;color:var(--mist)"><span>0</span><span id="svcPriceV">'+money(st.maxP)+' MMK</span></div></div>'
   +'<div><label style="font-size:.78rem;font-weight:700;color:var(--ink-soft);display:block;margin-bottom:8px">Facilities</label><div style="display:flex;flex-direction:column;gap:8px">'+facOpts.map(f=>'<label style="display:flex;gap:8px;align-items:center;font-size:.84rem"><input type="checkbox" class="svcFac" value="'+f+'"> '+esc(f)+'</label>').join('')+'</div></div>'
   +'<div class="field"><label>Sort by</label><select id="svcSort"><option value="top">Top Rated</option><option value="price-asc">Price: Low \u2192 High</option><option value="price-desc">Price: High \u2192 Low</option></select></div>'
   +'<button class="link" onclick="Pages._svcClear()">'+ic('x')+' Clear all filters</button>'
@@ -943,9 +962,10 @@ Pages.services = function(root){
   root.querySelector('#svcPrice').oninput=e=>{ st.maxP=+e.target.value; root.querySelector('#svcPriceV').textContent=money(st.maxP)+' MMK'; render(); };
   root.querySelector('#svcSort').onchange=e=>{ st.sort=e.target.value; render(); };
   root.querySelectorAll('.svcFac').forEach(c=>c.onchange=()=>{ st.facs=[].slice.call(root.querySelectorAll('.svcFac:checked')).map(x=>x.value); render(); });
+  root.querySelector('#svcSort').value=st.sort; root.querySelectorAll('.svcFac').forEach(c=>c.checked=st.facs.includes(c.value));
   render();
 };
-Pages._svcClear=function(){ Pages._svcState={cat:'All',maxP:250000,facs:[],q:'',sort:'top'}; Nav.go('services'); };
+Pages._svcClear=function(){ Pages._svcState={cat:'All',maxP:null,facs:[],q:'',sort:'top'}; Nav.go('services'); };
 
 /* ---------------- SERVICE DETAIL (browse — reference options, no add) ---------------- */
 Pages.service = function(root,id){
@@ -1034,7 +1054,7 @@ Pages.restaurant = function(root,id){
 /* ---------------- PACKAGES + PACKAGE DETAIL ---------------- */
 Pages.packages = function(root){
   let badge='All';
-  const render=()=>{ const q=Nav.searchQuery;
+  const render=()=>{ const q='';
     let list=badge==='All'?PACKAGES:PACKAGES.filter(p=>p.badge===badge);
     if(q) list=list.filter(p=>p.name.toLowerCase().indexOf(q)>=0||destById(p.destination).name.toLowerCase().indexOf(q)>=0||providerName(p.provider).toLowerCase().indexOf(q)>=0);
     root.querySelector('#pkgGrid').innerHTML=list.length?list.map(p=>UI.packageCard(p)).join(''):('<div class="empty-state">'+(q?'No packages match \u201c'+esc(Nav.searchQuery)+'\u201d.':'No packages.')+'</div>'); paintIcons(root); if(window.MTPReactions) MTPReactions.hydrateVisible(); UI.reveal(root.querySelector('#pkgGrid')); };
@@ -1086,7 +1106,7 @@ Pages.package = function(root,id){
    Nights, two independent numbers) per BUSINESS_RULES.md.
    ================================================================ */
 Pages._build={step:1,tab:'hotel'};
-Pages._buildRefresh=function(){ const host=document.getElementById('viewHost'); Pages.build(host); paintIcons(host); if(window.MTPReactions) MTPReactions.hydrateVisible(); Nav.renderSidebarPlanCard(); };
+Pages._buildRefresh=function(){ const host=document.getElementById('viewHost'); Pages.build(host); Nav.updateSearch(); paintIcons(host); if(window.MTPReactions) MTPReactions.hydrateVisible(); Nav.renderSidebarPlanCard(); };
 Pages.build = function(root){
   const b=Pages._build;
   if(State.isGuest){ root.innerHTML='<div class="page-pad page-pad-top container">'
@@ -1768,3 +1788,5 @@ paintIcons(document);
 })();
 
 
+
+document.addEventListener('click',e=>{if(!e.target.closest('#contextSearch'))Nav.clearSearch();});

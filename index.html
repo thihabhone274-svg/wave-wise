@@ -107,7 +107,7 @@
       <!-- mini topbar shown only on sidebar-mode pages -->
       <div class="topbar-mini" id="topbarMini" style="display:none">
         <button class="iconbtn" onclick="UI.toggleSidebar()" id="mobileMenuBtn" title="Fold / unfold sidebar"><i data-icon="menu"></i></button>
-        <div class="tsearch" style="flex:1;max-width:320px"><i data-icon="search"></i><input id="globalSearch" placeholder="Search…" oninput="Nav.onGlobalSearch(this.value)"></div>
+        <div class="tsearch phase4-search" id="contextSearch" style="flex:1;max-width:340px"><i data-icon="search"></i><input id="globalSearch" type="search" aria-label="Search current page" autocomplete="off" oninput="Nav.onGlobalSearch(this.value)" onkeydown="if(event.key==='Escape')Nav.clearSearch()"><div id="contextResults" class="context-results" hidden></div></div>
         <div style="margin-left:auto;display:flex;gap:10px;align-items:center" id="miniAvatarSlot"></div>
       </div>
 
@@ -201,6 +201,7 @@
 <script src="js/core/storage.js"></script>
 <script src="js/sync.js"></script>
 <script src="js/core/recommendation.js"></script>
+<script src="js/core/product-ux.js"></script>
 <script src="js/store.js"></script>
 <script src="js/icons.js"></script>
 <script src="js/interactions/reactions.js"></script>
