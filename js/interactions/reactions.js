@@ -62,8 +62,8 @@
     var state = window.__MTP_LIKES[refId] || { up: 0, down: 0, mine: null };
     document.querySelectorAll('.thumb-row[data-ref="' + refId + '"]').forEach(function (row) {
       var up = row.querySelector('.thumb-up'), down = row.querySelector('.thumb-down');
-      if (up) { up.classList.toggle('active', state.mine === 'up'); var cu = up.querySelector('.count'); if (cu) cu.textContent = state.up; }
-      if (down) { down.classList.toggle('active', state.mine === 'down'); var cd = down.querySelector('.count'); if (cd) cd.textContent = state.down; }
+      if (up) { up.classList.toggle('active', state.mine === 'up'); up.setAttribute?.('aria-pressed',String(state.mine==='up')); var cu = up.querySelector('.count'); if (cu) cu.textContent = state.up; }
+      if (down) { down.classList.toggle('active', state.mine === 'down'); down.setAttribute?.('aria-pressed',String(state.mine==='down')); var cd = down.querySelector('.count'); if (cd) cd.textContent = state.down; }
     });
   }
 
@@ -116,102 +116,15 @@
     return true;
   }
 
-  // Detailed "why" -> private product feedback (existing feedback table),
-  // completely separate from the public like/dislike count above.
-  async function submitDislikeReason(refId, reasons) {
-    try {
-      var s = (typeof API !== 'undefined' && API.services && API.services.get) ? API.services.get(refId) : null;
-      if (!s || typeof API === 'undefined' || !API.feedback) return;
-      await API.feedback.create({ refId: refId, refName: s.name, reasons: reasons, comment: '' });
-    } catch (e) { showToast('Could not save feedback','error'); }
-  }
-
-  /* ---- floating "what didn't work?" popover — ONE shared instance,
-     appended to <body> and positioned by coordinates, instead of one
-     copy nested inside every single card. Nesting it in the card was
-     the actual bug: every card wrapper uses overflow:hidden for its
-     rounded corners, which silently clipped the popover the moment it
-     tried to appear above the card edge — display:block doesn't help
-     if the parent is cutting it off. A floating, positioned popover
-     can never be clipped by a card again, and it also means the page
-     carries one popover element total instead of one per card. */
-  var POP_ID = 'dislikePopRoot';
-  function popRoot() {
-    var el = document.getElementById(POP_ID);
-    if (!el) {
-      el = document.createElement('div'); el.id = POP_ID;
-      el.innerHTML = '<div class="dislike-pop" role="dialog"><h5>What didn\'t work?</h5><div class="reasons">'
-        + '<span class="chip" data-r="price">Price</span><span class="chip" data-r="info">Info wrong</span>'
-        + '<span class="chip" data-r="unavailable">Unavailable</span><span class="chip" data-r="not-for-me">Not for me</span></div>'
-        + '<div class="dp-acts"><button class="btn btn-ghost btn-sm" data-dp-cancel type="button">Skip</button>'
-        + '<button class="btn btn-primary btn-sm" data-dp-submit type="button">Submit</button></div></div>';
-      document.body.appendChild(el);
-    }
-    return el;
-  }
-
-  function openReasonPopover(refId, anchorBtn) {
-    var root = popRoot();
-    root.dataset.pop = refId;
-    var pop = root.querySelector('.dislike-pop');
-    pop.querySelectorAll('.chip.sel').forEach(function (c) { c.classList.remove('sel'); });
-    var r = anchorBtn.getBoundingClientRect();
-    pop.style.position = 'fixed';
-    pop.style.left = Math.max(8, Math.min(r.left, window.innerWidth - 296)) + 'px';
-    var top = r.top - pop.offsetHeight - 10;
-    if (top < 8) top = r.bottom + 10; // flip below if there's no room above
-    pop.style.top = top + 'px';
-    root.classList.add('show');
-  }
-
-  function closeReasonPopover() {
-    var root = document.getElementById(POP_ID);
-    if (root) root.classList.remove('show');
-  }
-
-  document.addEventListener('click', function (e) {
-    var thumb = e.target.closest('.thumb');
-    if (thumb) {
-      var row = thumb.closest('.thumb-row');
-      if (!row) return;
-      e.stopPropagation();
-      if (thumb.dataset.act === 'down') {
-        var root = document.getElementById(POP_ID);
-        var wasOpenForThis = root && root.classList.contains('show') && root.dataset.pop === row.dataset.ref;
-        closeReasonPopover();
-        if (!wasOpenForThis) openReasonPopover(row.dataset.ref, thumb);
-        return;
-      }
-      closeReasonPopover();
-      setReaction(row.dataset.ref, true);
-      return;
-    }
-
-    var chip = e.target.closest('#' + POP_ID + ' .chip');
-    if (chip) { chip.classList.toggle('sel'); e.stopPropagation(); return; }
-
-    if (e.target.closest('[data-dp-cancel]')) {
-      e.stopPropagation();
-      closeReasonPopover(); // Skip just closes — no reaction is recorded
-      return;
-    }
-
-    if (e.target.closest('[data-dp-submit]')) {
-      e.stopPropagation();
-      var root2 = document.getElementById(POP_ID);
-      var refId = root2 && root2.dataset.pop;
-      if (!refId) return;
-      var reasons = Array.from(root2.querySelectorAll('.chip.sel')).map(function (c) { return c.dataset.r; });
-      setReaction(refId, false).then(saved=>{ if(saved && reasons.length && window.__MTP_LIKES[refId]?.mine==='down') submitDislikeReason(refId,reasons); });
-      closeReasonPopover();
-      return;
-    }
-
-    if (!e.target.closest('#' + POP_ID)) closeReasonPopover();
-  });
-
-  window.addEventListener('scroll', closeReasonPopover, true);
-  window.addEventListener('resize', closeReasonPopover);
-
+  // Save a reaction immediately. Feedback is separate and optional.
+  var pending=new Set();
+  document.addEventListener('click',async function(e){
+    const thumb=e.target.closest('.thumb');if(!thumb)return;
+    const row=thumb.closest('.thumb-row');if(!row)return;
+    e.stopPropagation();const refId=row.dataset.ref;if(pending.has(refId))return;
+    pending.add(refId);thumb.disabled=true;
+    try{await setReaction(refId,thumb.dataset.act==='up');}
+    finally{pending.delete(refId);thumb.disabled=false;}
+  },true);
   window.MTPReactions = { hydrateVisible: hydrateVisible, refreshThumb: refreshThumb };
 })();

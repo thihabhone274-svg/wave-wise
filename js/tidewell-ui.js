@@ -321,8 +321,8 @@ const UI = {
     // navigation is already blocked correctly by z-index (.svc-body>*
     // sits above .card-link), not by stopping propagation.
     return '<div class="react-row thumb-row" data-ref="'+item.id+'">'
-    +'<button type="button" class="react-btn thumb thumb-up" data-act="up" title="Helpful">'+ic('thumbUp')+'<span class="count">0</span></button>'
-    +'<button type="button" class="react-btn thumb thumb-down" data-act="down" title="Not helpful">'+ic('thumbDown')+'<span class="count">0</span></button>'
+    +'<button type="button" class="react-btn thumb thumb-up" data-act="up" aria-label="Like listing" aria-pressed="false" title="Like listing">'+ic('thumbUp')+'<span class="count">0</span></button>'
+    +'<button type="button" class="react-btn thumb thumb-down" data-act="down" aria-label="Dislike listing" aria-pressed="false" title="Dislike listing">'+ic('thumbDown')+'<span class="count">0</span></button>'
     +'</div>'; },
 
   /* ---- service card (browse contexts: grid) ---- */
@@ -1372,22 +1372,28 @@ const Drawer = {
    FEEDBACK MODAL — like/dislike reasons, shared across pages.
    ================================================================ */
 const FB = {
-  ctx:null,
-  REASONS:{price:'Price was different',info:'Information was incorrect',unavailable:'Service was unavailable',link:'Website/Link did not work',dislike:'Didn\u2019t like the service',other:'Other'},
-  selected:new Set(),
-  open(refId,name){ if(State.isGuest){ Auth.gate('leave feedback'); return; }
-    this.ctx={refId,name}; this.selected=new Set();
-    document.getElementById('fbTarget').textContent=name;
-    document.getElementById('fbReasons').innerHTML=Object.keys(this.REASONS).map(k=>'<button class="chip" data-r="'+k+'">'+esc(this.REASONS[k])+'</button>').join('');
-    document.getElementById('fbComment').value='';
-    document.querySelectorAll('#fbReasons .chip').forEach(c=>c.onclick=()=>{ c.classList.toggle('active'); if(this.selected.has(c.dataset.r)) this.selected.delete(c.dataset.r); else this.selected.add(c.dataset.r); });
-    document.getElementById('fbScrim').style.display='block'; document.getElementById('fbScrim').classList.add('show'); document.getElementById('fbModal').style.display='block'; },
-  close(){ document.getElementById('fbScrim').classList.remove('show'); document.getElementById('fbScrim').style.display='none'; document.getElementById('fbModal').style.display='none'; },
-  async submit(){ try{ await API.feedback.create({refId:this.ctx.refId,refName:this.ctx.name,reasons:Array.from(this.selected),comment:document.getElementById('fbComment').value.trim()}); }
-    catch(e){ UI.toast(e.message||'Could not submit feedback','error'); return; }
-    UI.toast('Thanks \u2014 feedback recorded','success'); this.close(); if(Nav.page==='history') Nav.refresh(); }
+ ctx:null,selected:new Set(),submitting:false,previousFocus:null,
+ open(refId,name,type='like'){ if(State.isGuest){Auth.gate('leave feedback');return;}
+  if(this.submitting)return;
+  const ref=anyById(refId);if(!ref){UI.toast('Listing unavailable','error');return;}
+  this.previousFocus=document.activeElement;this.ctx={refId,name:ref.name,category:ref.category||'Package',source:Nav.page};
+  document.getElementById('fbTarget').textContent=ref.name;
+  document.getElementById('fbType').value=type;document.getElementById('fbExperience').value=Nav.page==='build'?'planned':'browsed';document.getElementById('fbComment').value='';
+  this.drawReasons();document.getElementById('fbScrim').style.display='block';document.getElementById('fbScrim').classList.add('show');document.getElementById('fbModal').style.display='block';document.getElementById('fbType').focus();
+ },
+ drawReasons(){this.selected=new Set();const type=document.getElementById('fbType').value;
+  document.getElementById('fbReasons').innerHTML=ProductUX.reasons(type,this.ctx?.category).map(k=>'<button type="button" class="chip" aria-pressed="false" data-r="'+k+'">'+esc(ProductUX.feedbackLabel(k))+'</button>').join('');
+  document.querySelectorAll('#fbReasons .chip').forEach(c=>c.onclick=()=>{if(this.selected.has(c.dataset.r))this.selected.delete(c.dataset.r);else if(this.selected.size<3)this.selected.add(c.dataset.r);else{UI.toast('Choose up to three reasons','info');return;}c.classList.toggle('active',this.selected.has(c.dataset.r));c.setAttribute('aria-pressed',String(this.selected.has(c.dataset.r)));});
+ },
+ close(){if(this.submitting)return;document.getElementById('fbScrim').classList.remove('show');document.getElementById('fbScrim').style.display='none';document.getElementById('fbModal').style.display='none';this.previousFocus?.focus();this.ctx=null;},
+ async submit(){if(this.submitting||!this.ctx)return;this.submitting=true;const b=document.getElementById('fbSubmit');b.disabled=true;
+  try{await API.feedback.create({refId:this.ctx.refId,refName:this.ctx.name,type:document.getElementById('fbType').value,experience:document.getElementById('fbExperience').value,source:this.ctx.source,reasons:Array.from(this.selected),comment:document.getElementById('fbComment').value});}
+  catch(e){UI.toast(e.message||'Could not submit feedback','error');return;}
+  finally{this.submitting=false;b.disabled=false;}
+  UI.toast('Thanks — private feedback recorded','success');this.close();if(Nav.page==='history')Nav.refresh();
+ }
 };
-
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FB.ctx)FB.close();});
 /* ---------------- MY PLANS ---------------- */
 Pages.plans = function(root){
   const plans=State.plans;
@@ -1472,7 +1478,7 @@ Pages.history = function(root){ let type='';
   const ICO={plan_created:'calendar',item_added:'plus',official_clicked:'external',feedback_submitted:'chat',plan_confirmed:'badge'};
   const draw=()=>{ const el=root.querySelector('#histList');
     if(type==='feedback'){ el.innerHTML=State.feedback.length?State.feedback.map((f,i)=>{ const linkable=!!f.refId;
-        return '<div class="card-surface reveal'+(linkable?' click-row':'')+'" style="padding:16px 18px;display:flex;gap:14px;margin-bottom:12px"'+(linkable?' onclick="Pages._feedbackOpen('+i+')"':'')+'><span style="color:var(--lagoon)">'+ic('chat')+'</span><div style="flex:1"><b>'+esc(f.refName)+'</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+(f.reasons||[]).map(r=>'<span class="badge badge-soft">'+esc(FB.REASONS[r]||r)+'</span>').join('')+'</div>'+(f.comment?'<p style="font-size:.85rem;color:var(--mist);font-style:italic">\u201c'+esc(f.comment)+'\u201d</p>':'')+'<small style="color:var(--faint)">'+new Date(f.createdAt).toLocaleDateString()+'</small></div>'+(linkable?'<span class="go-arrow">View '+ic('arrowR')+'</span>':'')+'</div>'; }).join(''):'<div class="empty-state"><div class="ic">'+ic('chat')+'</div><h3>No feedback yet</h3></div>';
+        return '<div class="card-surface reveal'+(linkable?' click-row':'')+'" style="padding:16px 18px;display:flex;gap:14px;margin-bottom:12px"'+(linkable?' onclick="Pages._feedbackOpen('+i+')"':'')+'><span style="color:var(--lagoon)">'+ic('chat')+'</span><div style="flex:1"><b>'+esc(f.refName)+'</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+(f.reasons||[]).map(r=>'<span class="badge badge-soft">'+esc(ProductUX.feedbackLabel(r))+'</span>').join('')+'</div>'+(f.comment?'<p style="font-size:.85rem;color:var(--mist);font-style:italic">\u201c'+esc(f.comment)+'\u201d</p>':'')+'<small style="color:var(--faint)">'+new Date(f.createdAt).toLocaleDateString()+'</small></div>'+(linkable?'<span class="go-arrow">View '+ic('arrowR')+'</span>':'')+'</div>'; }).join(''):'<div class="empty-state"><div class="ic">'+ic('chat')+'</div><h3>No feedback yet</h3></div>';
       paintIcons(el); return; }
     const list=type?State.history.filter(h=>h.type===type):State.history;
     el.innerHTML=list.length?list.map(h=>{ const idx=State.history.indexOf(h); const linkable=!!(h.planId||h.refId);

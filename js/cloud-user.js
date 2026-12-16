@@ -83,7 +83,7 @@ function _mapSavedRow(row){
 }
 function _mapFeedbackRow(row){
   var ref = _refByUuid(row.service_id) || _refByUuid(row.package_id);
-  return { id: row.feedback_id, refId: ref ? ref.id : (row.service_id || row.package_id || ''), refName: ref ? ref.name : '', reasons: row.reason_codes || [], comment: row.comment || '', createdAt: row.created_at };
+  return { id: row.feedback_id, refId: ref ? ref.id : (row.service_id || row.package_id || ''), refName: ref ? ref.name : '', type:row.feedback_type||'dislike', reasons: row.reason_codes || [], comment: row.comment || '', createdAt: row.created_at };
 }
 function _mapHistoryRow(row){
   var meta = row.metadata || {};

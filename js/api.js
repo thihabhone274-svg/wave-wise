@@ -344,11 +344,12 @@ const API = {
   feedback:{
     list:(f)=>{ f=f||{}; let r=USER_DATA.feedback; if(f.refId) r=r.filter(x=>x.refId===f.refId); return r; },
     async create(o){ const c=_needSb(); const u=window.__MTP_USER; if(!u) throw new Error('Please log in to leave feedback.');
-      const uuids=_uuidsForRefId(o.refId);
+      const uuids=_uuidsForRefId(o.refId); const ref=API.any(o.refId);if(!ref||(!uuids.service_id&&!uuids.package_id))throw new Error('Listing unavailable');
+      const data=ProductUX.feedback(o,ref.category||'Package');
       const row={ user_id:u.id, service_id:uuids.service_id||null, package_id:uuids.package_id||null,
-        feedback_type:'dislike', reason_codes:o.reasons||[], comment:o.comment||'' };
+        feedback_type:data.type, reason_codes:data.reasonCodes, comment:data.comment };
       const r=await c.from('feedback').insert([row]).select().single(); if(r.error) throw new Error(r.error.message);
-      const fb={ id:r.data.feedback_id, refId:o.refId, refName:o.refName, reasons:r.data.reason_codes||[], comment:r.data.comment||'', createdAt:r.data.created_at };
+      const fb={ id:r.data.feedback_id, refId:o.refId, refName:o.refName, type:r.data.feedback_type||data.type, reasons:r.data.reason_codes||[], comment:r.data.comment||'', createdAt:r.data.created_at };
       USER_DATA.feedback.unshift(fb);
       API.history.append({type:'feedback_submitted',label:'Feedback Submitted',target:o.refName,refId:o.refId}); return fb; },
     async update(id,o){ const c=_needSb();

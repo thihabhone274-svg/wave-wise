@@ -128,12 +128,12 @@
 
 <!-- ---------- FEEDBACK MODAL ---------- -->
 <div class="scrim" id="fbScrim" onclick="FB.close()"></div>
-<div id="fbModal" style="position:fixed;top:50%;left:50%;translate:-50% -50%;width:min(420px,92vw);background:var(--card);border-radius:22px;box-shadow:var(--shadow-lg);z-index:210;padding:26px;display:none">
+<div id="fbModal" role="dialog" aria-modal="true" aria-label="Private feedback" style="position:fixed;top:50%;left:50%;translate:-50% -50%;width:min(420px,92vw);background:var(--card);border-radius:22px;box-shadow:var(--shadow-lg);z-index:210;padding:26px;display:none">
   <h3 style="margin-bottom:4px">Give feedback</h3>
   <p style="color:var(--mist);font-size:.85rem;margin-bottom:16px" id="fbTarget"></p>
-  <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px" id="fbReasons"></div>
-  <textarea class="field" id="fbComment" placeholder="Anything else? (optional)" style="width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;min-height:80px;margin-bottom:16px;background:var(--card);color:var(--ink)"></textarea>
-  <div style="display:flex;gap:10px"><button class="btn btn-ghost btn-block" onclick="FB.close()">Cancel</button><button class="btn btn-primary btn-block" onclick="FB.submit()">Submit feedback</button></div>
+  <div class="field"><label for="fbType">What would you like to tell us?</label><select id="fbType" onchange="FB.drawReasons()"><option value="like">Something I like</option><option value="dislike">Not for me</option><option value="report">Report incorrect information</option><option value="suggestion">Suggestion</option></select></div><div class="field"><label for="fbExperience">Your experience</label><select id="fbExperience"><option value="browsed">Explored the listing</option><option value="planned">Considered it for my trip</option><option value="used">Used this service (self-reported)</option></select></div><p class="feedback-hint">Choose up to three reasons (optional). Private feedback, not a public review.</p><div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:16px" id="fbReasons"></div>
+  <textarea class="field" id="fbComment" maxlength="1000" aria-label="Optional feedback comment" placeholder="Anything else? (optional)" style="width:100%;border:1.5px solid var(--line);border-radius:12px;padding:12px;min-height:80px;margin-bottom:16px;background:var(--card);color:var(--ink)"></textarea>
+  <div style="display:flex;gap:10px"><button class="btn btn-ghost btn-block" onclick="FB.close()">Cancel</button><button class="btn btn-primary btn-block" id="fbSubmit" onclick="FB.submit()">Submit feedback</button></div>
 </div>
 
 <!-- ---------- GUEST ACTION-GATE MODAL ---------- -->
