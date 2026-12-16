@@ -436,10 +436,11 @@ const Nav = {
     else if(this.page==='saved'&&!State.isGuest)rows=[...destinations(),...serviceRows(SERVICES),...packages()].filter(x=>State.saved.includes(x.id));
     else if(this.page==='map')rows=serviceRows(Pages._mapGetItems(),'map-focus');
     const results=ProductUX.search(rows,v);if(!results.length){const p=document.createElement('p');p.textContent='No matches in this section.';box.append(p);return;}
-    for(const r of results){const b=document.createElement('button');b.type='button';b.className='context-result';const title=document.createElement('b');title.textContent=r.name;const meta=document.createElement('small');meta.textContent=[r.category||r.status||'Package',r.destinationName==='Unknown destination'?'':r.destinationName].filter(Boolean).join(' · ');b.append(title,meta);b.onclick=()=>{this.clearSearch();if(r.route==='drawer')Drawer.open(r.id);else if(r.route==='map-focus')Pages._mapSelect(r.id);else this.go(r.route,r.id);};box.append(b);}
+    for(const r of results){const b=document.createElement('button');b.type='button';b.className='context-result';const title=document.createElement('b');title.textContent=r.name;const meta=document.createElement('small');meta.textContent=[r.category||r.status||'Package',r.destinationName==='Unknown destination'?'':r.destinationName].filter(Boolean).join(' · ');b.append(title,meta);b.onclick=()=>{this.clearSearch();if(r.route==='drawer')Drawer.open(r.id);else if(r.route==='map-focus'){if(Pages._mapState.active!==r.id)Pages._mapSelect(r.id);else if(Pages._mapFly)Pages._mapFly(r.id);}else this.go(r.route,r.id);};box.append(b);}
   },
   go(page,param){
     if(State.isGuest && GUEST_LOCKED.indexOf(page)>=0){ Auth.gate(GUEST_LOCK_LABEL[page]||'do that'); return; }
+    if(this.page==='map'&&page!=='map')Pages._mapDispose();
     this.page=page; this.param=param||null; this.clearSearch();
     document.querySelectorAll('.sb-item').forEach(a=>a.classList.toggle('active',a.dataset.p===page||SIDEBAR_GROUP_MAP[page]===a.dataset.p));
     document.querySelectorAll('.bottom-nav a').forEach(a=>a.classList.toggle('active',a.dataset.p===page||SIDEBAR_GROUP_MAP[page]===a.dataset.p));
@@ -776,8 +777,9 @@ const App = {
       const t=b.querySelector('[data-savetext]'); if(t) t.textContent=on?'Saved':(b.dataset.savelabel||'Save'); });
     if(Nav.page==='saved') Nav.refresh(); },
   openOfficial(id){ const ref=anyById(id); if(!ref) return;
-    window.open(ref.officialUrl||'#','_blank','noopener');
-    API.history.append({type:'official_clicked',label:'Visited an official website',target:ref.name||''}); },
+    const url=ProductUX.externalUrl(ref.officialUrl); if(!url){UI.toast('No valid provider link available','info');return;}
+    window.open(url,'_blank','noopener,noreferrer');
+    if(!State.isGuest)API.history.append({type:'official_clicked',label:'Opened provider website',target:ref.name||'',refId:ref.id}); },
   /* Real endpoint now: js/api.js#updateItem patches item_status on the
      actual plan_items row (added this pass — same insert/delete pattern
      as addItem/removeItem, no pricing logic touched). */
@@ -1558,9 +1560,12 @@ Pages._mapGetItems=function(){
   else list=SERVICES.filter(s=>st.cats[s.category]);
   return list.filter(s=>s.isActive!==false&&s.lat!=null&&s.lng!=null&&Number.isFinite(Number(s.lat))&&Number.isFinite(Number(s.lng))&&(!s._item||!['failed','disliked'].includes(s._item.item_status))); // a real map can only pin what has real coordinates
 };
+Pages._mapDispose=function(){if(Pages._mapInstance){try{Pages._mapInstance.remove();}catch(e){}Pages._mapInstance=null;}window.__MTP_MAP=null;window.__MTP_STREET=null;window.__MTP_SAT=null;Pages._mapFly=null;};
 Pages.map = function(root,param){
+  Pages._mapDispose();
   const st=Pages._mapState;
   if(param&&param.mode) st.mode=param.mode;
+  if(State.isGuest&&st.mode==='plan')st.mode='all';
   if(param&&param.focus) st.active=param.focus;
   const CATS=['Hotel','Transport','Activity','Restaurant'];
   const items=Pages._mapGetItems();
@@ -1604,6 +1609,7 @@ Pages._mapDraw=function(items,active){
   L.control.zoom({position:'topright'}).addTo(map);
   window.__MTP_MAP=map;
   window.__MTP_STREET=L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{attribution:'\u00a9 OpenStreetMap contributors',maxZoom:19});
+  window.__MTP_STREET.on('tileerror',()=>{if(Pages._mapInstance!==map||Pages._mapTileMode!=='street'||map._waveWiseStreetError)return;map._waveWiseStreetError=true;UI.toast('Map tiles unavailable. Use the place list to browse.','info');});
   if(Pages._mapTileMode==='sat'){ Pages._mapSatLayer().addTo(map); }
   else { window.__MTP_STREET.addTo(map); }
   const cluster=(typeof L.markerClusterGroup==='function')?L.markerClusterGroup({maxClusterRadius:46,showCoverageOnHover:false,disableClusteringAtZoom:15}):null;
@@ -1633,10 +1639,9 @@ Pages._mapDraw=function(items,active){
    of leaving broken/grey tiles on screen. */
 Pages._mapSatLayer=function(){
   if(window.__MTP_SAT) return window.__MTP_SAT;
-  let failed=false;
   const layer=L.tileLayer('https://tiles.maps.eox.at/wmts/1.0.0/s2cloudless-2020_3857/default/g/{z}/{y}/{x}.jpg',{attribution:'Sentinel-2 cloudless \u00a9 EOX IT Services (Contains modified Copernicus Sentinel data)',maxZoom:18});
   layer.on('tileerror',function(){
-    if(failed) return; failed=true;
+    if(layer!==window.__MTP_SAT||Pages._mapTileMode!=='sat'||!Pages._mapInstance)return;
     UI.toast('Satellite imagery is unavailable right now \u2014 showing Standard view','info');
     Pages._mapSat('street');
   });
@@ -1645,7 +1650,7 @@ Pages._mapSatLayer=function(){
 /* Switch basemap without re-drawing markers/clusters. */
 Pages._mapSat=function(mode){ Pages._mapTileMode=mode; const map=Pages._mapInstance;
   if(map&&window.__MTP_STREET){
-    if(mode==='sat'){ try{map.removeLayer(window.__MTP_STREET);}catch(e){} Pages._mapSatLayer().addTo(map); }
+    if(mode==='sat'){ try{map.removeLayer(window.__MTP_STREET);}catch(e){} if(window.__MTP_SAT){try{map.removeLayer(window.__MTP_SAT);}catch(e){}} window.__MTP_SAT=null; Pages._mapSatLayer().addTo(map); }
     else { if(window.__MTP_SAT){try{map.removeLayer(window.__MTP_SAT);}catch(e){}} try{window.__MTP_STREET.addTo(map);}catch(e){} }
   }
   document.querySelectorAll('.map-sat-toggle .mst-seg').forEach(b=>b.classList.toggle('active',b.dataset.mode===mode));
@@ -1655,7 +1660,7 @@ Pages._mapLegend=function(){
   return '<div class="map-legend"><b>Pin colour</b>'+CATS.map(c=>'<div><span class="dot" style="background:'+CAT_COLOR[c]+'"></span>'+c+'</div>').join('')+'</div>';
 };
 Pages._mapRefresh=function(){ const host=document.getElementById('viewHost'); Pages.map(host); paintIcons(host); };
-Pages._mapSetMode=function(m){ Pages._mapState.mode=m; Pages._mapState.active=null; Pages._mapRefresh(); };
+Pages._mapSetMode=function(m){ if(m==='plan'&&State.isGuest){Auth.gate('view your trip on the map');return;} Pages._mapState.mode=m; Pages._mapState.active=null; Pages._mapRefresh(); };
 Pages._mapToggleCat=function(c){ const st=Pages._mapState; st.cats[c]=!st.cats[c]; if(st.active){ const s=svcById(st.active); if(s&&!st.cats[s.category]) st.active=null; } Pages._mapRefresh(); };
 Pages._mapSelect=function(id){
   const st=Pages._mapState; st.active=(st.active===id?null:id);

@@ -267,7 +267,7 @@ const API = {
         quantity:qty, selected_unit_price:selectedUnitPriceValue,
         item_status:opts.item_status||'planned', image_url:ref.image||null, official_url:ref.officialUrl||null, notes:opts.notes||null };
       const r=await c.from('plan_items').insert([row]).select().single();
-      if(r.error) throw new Error(r.error.message);
+      if(r.error||!r.data) throw new Error(r.error?.message||'Item was not saved.');
       const totalBefore=(window.Compute?Compute.total(p.items,p):0);
       const item=UserData.mapItemRow(r.data); p.items.push(item);
       API.history.append({type:'item_added',label:'Service Added',target:ref.name,planId:p.id,refId:ref.id});
@@ -290,15 +290,15 @@ const API = {
        including the hotel-nights total correction that column mapping
        already does. No pricing/recommendation logic lives here; this is
        the same insert/delete pattern as addItem/removeItem, just an update. */
-    async updateItem(planId,itemId,patch){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) return;
-      const idx=p.items.findIndex(i=>i.id===itemId); if(idx<0) return;
+    async updateItem(planId,itemId,patch){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) throw new Error('Plan not found.');
+      const idx=p.items.findIndex(i=>i.id===itemId); if(idx<0) throw new Error('Item not found.');
       if('quantity' in patch) patch.quantity=Phase1.positiveInt(patch.quantity);
        if('notes' in patch && p.items[idx].category==='Hotel') Phase1.hotelNights(patch.notes,p);
        const r=await c.from('plan_items').update(patch).eq('plan_item_id',itemId).eq('plan_id',planId).select().single();
-      if(r.error) throw new Error(r.error.message);
+      if(r.error||!r.data) throw new Error(r.error?.message||'Item was not updated.');
       p.items[idx]=UserData.mapItemRow(r.data);
       return p; },
-    async updateStatus(planId,status){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) return;
+    async updateStatus(planId,status){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) throw new Error('Plan not found.');
       const wasActive=(p.status==='active'||p.status==='confirmed'||p.status==='completed');
       const r=await c.from('travel_plans').update({status:status}).eq('plan_id',planId).select().single(); if(r.error||!r.data) throw new Error(r.error?.message||'Plan was not updated.');
       p.status=status;
