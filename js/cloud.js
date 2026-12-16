@@ -105,7 +105,8 @@ var destinations = (destR.data||[]).map(function(r){
       rating:num(row.rating_avg)||0, reviews:row.review_count||0, image:row.cover_image_url||'',
       pricing_type:row.pricing_type||'', tags:Array.from(new Set(facs.concat(contextTags))), facilities:facs.slice(),
       contextTags:contextTags, pricingBasis:typeof details.pricing_basis==='string'?details.pricing_basis:null,
-      isActive:row.is_active!==false, isSimulated:details.is_simulated===true
+      isActive:row.is_active!==false, isSimulated:details.is_simulated===true,
+      isPriceKnown:row.price_from!=null, hasVariants:vars.length>0
     };
     if (vars.length) {
       out.roomTypes = vars.filter(v=>v.isActive);

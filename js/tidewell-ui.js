@@ -779,7 +779,7 @@ const Pages = {};
 /* ---------------- EXPLORE (landing) ---------------- */
 Pages.explore = function(root){
   const dests=DESTINATIONS;
-  const recs=Compute.recommendations(SERVICES.filter(s=>s.category!=='Restaurant'),{budgetPer:500000}).slice(0,8);
+  const recs=Compute.recommendations(SERVICES.filter(s=>s.category!=='Restaurant'),{}).slice(0,8);
   root.innerHTML =
   '<section class="hero">'
    +beachScene(State.theme==='day'?'midday':'dusk',{sunRight:true,palmRight:false})
@@ -835,7 +835,7 @@ Pages.explore = function(root){
    +'<div class="grid grid-4">'+dests.map(d=>UI.destCard(d)).join('')+'</div></section>'
 
    +'<section class="section reveal">'
-   +'<div class="sec-head"><div><span class="eyebrow">Picked for you</span><h2>Available Now</h2></div><button class="link" onclick="Nav.go(\'services\')">View all '+ic('arrowR')+'</button></div>'
+   +'<div class="sec-head"><div><span class="eyebrow">Picked for you</span><h2>Explore coastal services</h2></div><button class="link" onclick="Nav.go(\'services\')">View all '+ic('arrowR')+'</button></div>'
    +'<div class="grid grid-4">'+recs.slice(0,4).map(r=>UI.serviceCard(r.service)).join('')+'</div></section>'
 
    +'<section class="section reveal" style="background:linear-gradient(135deg,var(--abyss),var(--abyss-3));border-radius:var(--r-xl);padding:36px;color:#fff">'
@@ -1137,19 +1137,25 @@ Pages.build = function(root){
     +'<div class="field"><label>End Date</label><input type="date" value="'+plan.endDate+'" onchange="Pages._buildSetField(\'endDate\',this.value)"></div>'
     +'<div class="field"><label>Travelers</label><input type="number" min="1" value="'+plan.travelers+'" onchange="Pages._buildSetField(\'travelers\',this.value)"></div>'
     +'<div class="field"><label>Budget (MMK)</label><input type="number" min="0" value="'+plan.budget+'" onchange="Pages._buildSetField(\'budget\',this.value)"></div>'
+    +'<div class="field"><label>Travel group</label><select onchange="Pages._buildSetField(\'travelGroup\',this.value)">'+Array.from(new Set([plan.travelGroup,'Solo','Couple','Family','Friends'].filter(Boolean))).map(v=>'<option'+(v===plan.travelGroup?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>'
+    +'<div class="field"><label>Purpose</label><select onchange="Pages._buildSetField(\'purpose\',this.value)">'+Array.from(new Set([plan.purpose,'Relaxation','Adventure','Business','Cultural'].filter(Boolean))).map(v=>'<option'+(v===plan.purpose?' selected':'')+'>'+esc(v)+'</option>').join('')+'</select></div>'
     +'</div>'
     +'<button class="btn btn-primary" style="margin-top:22px" onclick="Pages._build.step=2;Nav.go(\'build\')">Save &amp; Choose Services '+ic('arrowR')+'</button>'
     +'</div>';
   } else {
-    const destServices=SERVICES.filter(s=>s.destination===plan.destination&&s.category!=='Restaurant');
-    const recs=Compute.recommendations(destServices,{nights:Compute.tripDays(plan),travelers:plan.travelers,budget:plan.budget,destination:plan.destination,group:plan.travelGroup,purpose:plan.purpose,budgetPer:plan.budget/Math.max(1,plan.travelers)}).slice(0,6);
+    const destServices=SERVICES.filter(s=>s.destination===plan.destination&&s.isActive!==false&&['Hotel','Transport','Activity'].includes(s.category));
+    const ctx={plan,nights:Phase1.nightCount(plan.startDate,plan.endDate),travelers:plan.travelers,budget:plan.budget,destination:plan.destination,group:plan.travelGroup,purpose:plan.purpose};
+    const recs=Recommendation.shortlist(Compute.recommendations(destServices,ctx),6);
+    const assessment=Compute.recommendationAssessment(destServices,ctx);
+    const assessmentMessage=assessment.status==='over'?'Known essential options exceed the remaining budget.':assessment.status==='unknown'?'Some essential options or prices are missing. A complete trip estimate is not available.':'Known essential options can fit the remaining budget (estimate only).';
     const TABS=[['hotel','Hotels','building','Hotel'],['out','Outbound','bus','Transport'],['activity','Activities','waves','Activity'],['dining','Dining','utensils','Restaurant']];
-    const tabBar=TABS.map(t=>{ const cnt=SERVICES.filter(s=>s.destination===plan.destination&&s.category===t[3]).length;
+    const tabBar=TABS.map(t=>{ const cnt=SERVICES.filter(s=>s.destination===plan.destination&&s.isActive!==false&&s.category===t[3]).length;
       return '<button class="tab-btn'+(b.tab===t[0]?' active':'')+'" onclick="Pages._build.tab=\''+t[0]+'\';Pages._buildRefresh()">'+ic(t[2])+t[1]+' <span class="cnt">'+cnt+'</span></button>'; }).join('');
     const tabCat={hotel:'Hotel',out:'Transport',activity:'Activity',dining:'Restaurant'}[b.tab];
-    const tabServices=SERVICES.filter(s=>s.destination===plan.destination&&s.category===tabCat);
-    body='<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><b style="font-family:var(--font-display)">'+ic('sparkles')+' Picked for '+esc(destName)+'</b><span style="font-size:.78rem;color:var(--mist)">your budget shapes this list</span></div>'
-    +'<div class="reveal" style="display:flex;gap:16px;overflow-x:auto;padding-bottom:14px;margin-bottom:24px">'+recs.map(r=>Pages._recCard(r.service,plan)).join('')+'</div>'
+    const tabServices=SERVICES.filter(s=>s.destination===plan.destination&&s.isActive!==false&&s.category===tabCat);
+    body='<div style="display:flex;align-items:center;gap:10px;margin-bottom:14px"><b style="font-family:var(--font-display)">'+ic('sparkles')+' Picked for '+esc(destName)+'</b><span style="font-size:.78rem;color:var(--mist)">estimated costs for your group</span></div>'
+    +'<div class="card-surface" style="padding:14px;margin-bottom:16px"><b>Remaining: '+money(snap.left)+' MMK</b><p style="color:var(--mist);margin-top:4px">'+esc(assessmentMessage)+' Food and unlisted expenses are excluded.</p></div>'
+    +'<div class="reveal" style="display:flex;gap:16px;overflow-x:auto;padding-bottom:14px;margin-bottom:24px">'+(recs.length?recs.map(r=>Pages._recCard(r,plan)).join(''):'<p>No sufficiently priced matches yet. Browse services below.</p>')+'</div>'
     +'<div class="tabs-row reveal" style="margin-bottom:20px">'+tabBar+'</div>'
     +'<div class="grid grid-3">'+tabServices.map(s=>Pages._planCard(s,plan)).join('')+'</div>';
     fab=Pages._summaryFab(snap);
@@ -1195,10 +1201,16 @@ Pages._confirmPlan=async function(){ const p=activePlan(); if(!p) return;
   catch(e){ UI.toast(e.message||'Could not confirm this plan','error'); return; }
   UI.toast('Plan confirmed \u2014 visit each official site to complete your bookings','success');
   TripDialog.close(); Nav.go('plan',p.id); };
-Pages._recCard=function(s,plan){ const inPlan=plan.items.some(i=>i.refId===s.id);
-  return '<div class="svc-card reveal" style="min-width:220px;max-width:220px;flex:none;cursor:pointer" onclick="Drawer.open(\''+s.id+'\')">'
-  +'<div class="svc-media" style="height:110px">'+UI.poster(s)+'<div class="svc-overlay-top">'+UI.ratingPill(s)+(inPlan?'<span class="badge" style="background:var(--ok);color:#fff">'+ic('check')+'</span>':'')+'</div></div>'
-  +'<div class="svc-body" style="padding:12px 14px"><b style="font-size:.86rem">'+esc(s.name)+'</b><div class="svc-foot" style="margin-top:6px">'+UI.price(s.price,s.priceUnit)+'<span class="fact-chip">'+ic('layers')+' Set qty</span></div></div></div>'; };
+Pages._recCard=function(r,plan){
+  const s=r.service, dir=r.direction==='back'?'Return':r.direction==='out'?'Outbound':'';
+  const qty=r.quantity+' '+r.unit+(s.category==='Hotel'?' × '+r.nights+' nights':'');
+  return '<div class="svc-card reveal" style="min-width:245px;max-width:245px;flex:none">'
+  +'<div class="svc-media" style="height:110px">'+UI.poster(s)+'<div class="svc-overlay-top">'+UI.ratingPill(s)+'</div></div>'
+  +'<div class="svc-body" style="padding:12px 14px"><b>'+esc(s.name)+'</b><p style="font-size:.78rem">'+esc(r.variantName+(dir?' · '+dir:''))+'</p>'
+  +'<div style="font-weight:700;margin-top:8px">'+money(r.total)+' MMK estimated</div><small>'+esc(qty)+'</small>'
+  +'<div style="font-size:.75rem;margin:8px 0">'+r.labels.map(label=>'<div>'+esc(label)+'</div>').join('')+'</div>'
+  +'<button class="btn btn-primary btn-sm" data-rec-service="'+esc(s.id)+'" data-rec-variant="'+esc(r.variantId||'')+'" data-rec-leg="'+esc(r.direction||'')+'" onclick="Drawer.open(this.dataset.recService,this.dataset.recVariant||null,this.dataset.recLeg||null)">Choose option</button></div></div>';
+};
 Pages._planCard=function(s,plan){ const inPlan=plan.items.some(i=>i.refId===s.id);
   if(s.category==='Restaurant') return Pages._restaurantCard(s);
   return '<div class="plan-svc-card reveal" style="cursor:pointer" onclick="Drawer.open(\''+s.id+'\')">'
@@ -1256,14 +1268,19 @@ const Drawer = {
      drawer's quantity default and the recommendation engine's budget
      scoring always agree on the same assumption. */
   defaultQty(service,variant){ const plan=activePlan(); const travelers=Math.max(1,plan.travelers||2); const pt=service.pricing_type||'';
+    const q=Recommendation.quote(service,variant,{travelers,nights:Phase1.nightCount(plan.startDate,plan.endDate)}); if(q)return q.quantity;
+    if(Recommendation.basis(service)==='per_vehicle_per_way'&&variant.capacity>0)return Math.ceil(travelers/variant.capacity);
     if(pt==='per_night'){ const cap=(variant&&variant.capacity)?+variant.capacity:Compute.guessCapacityFallback(variant&&variant.name); return Math.max(1,Math.ceil(travelers/cap)); }
-    if(pt==='per_way_per_person'||pt==='per_person') return travelers;
+    if(pt==='per_way_per_person'||pt==='per_person'||pt==='free') return travelers;
     return 1; },
   defaultNights(){ const plan=activePlan(); if(plan.startDate&&plan.endDate){ const n=Math.round((new Date(plan.endDate)-new Date(plan.startDate))/86400000); return Math.max(1,n||1); } return 1; },
   unitLabel(pt){ return {per_night:'MMK / room / night',per_stay:'MMK / stay',per_way_per_person:'MMK / person',per_person:'MMK / person'}[pt]||'MMK'; },
-  open(id){ const s=svcById(id); if(!s) return; this.service=s;
-    const plan=activePlan();
-    const variants=(s.category==='Transport'?(s.officialSchedules||[]):(s.roomTypes||[])).length?(s.category==='Transport'?s.officialSchedules:s.roomTypes):[{id:'base',name:'Standard',price:s.price}];
+  open(id,preferredVariant=null,preferredLeg=null){ const s=svcById(id); if(!s) return; this.service=s;
+    const plan=activePlan(); if(!plan||s.isActive===false){UI.toast('Service is not selectable','error');return;}
+    const variants=Recommendation.options(s).filter(v=>v.price!=null&&v.price!==''&&Number.isFinite(Number(v.price))&&Number(v.price)>=0&&!(v.isBase&&s.isPriceKnown===false));
+    if(!variants.length){UI.toast('No active priced options are available','info');return;}
+    if(s.category==='Hotel'&&Phase1.nightCount(plan.startDate,plan.endDate)===0){UI.toast('An overnight stay requires at least one night','info');return;}
+    this.variants=variants.slice().sort((a,b)=>Number((b.variant_id||b.id)===preferredVariant)-Number((a.variant_id||a.id)===preferredVariant)); this.preferredLeg=preferredLeg;
     document.getElementById('drawerHead').innerHTML='<div><h3>'+esc(s.name)+'</h3><div class="fact-chip">'+UI.catBadge(s.category)+'</div></div><button class="iconbtn drawer-close" onclick="Drawer.close()">'+ic('x')+'</button>';
     const infoPanel='<div style="display:flex;flex-direction:column;gap:10px;padding:14px;background:var(--pearl-2);border-radius:16px">'
       +'<div style="display:flex;gap:14px">'
@@ -1277,13 +1294,13 @@ const Drawer = {
       +'</div>';
     document.getElementById('drawerBody').innerHTML=infoPanel
       +'<div style="display:flex;align-items:center;gap:8px;margin-top:4px"><b style="font-size:.86rem">'+ic('layers')+' Choose an option &amp; quantity</b></div>'
-      +variants.map((v,i)=>this.variantRow(s,v,i)).join('');
+      +this.variants.map((v,i)=>this.variantRow(s,v,i)).join('');
     paintIcons(document.getElementById('drawerBody')); paintIcons(document.getElementById('drawerHead'));
     document.getElementById('drawerScrim').classList.add('show'); document.getElementById('plannerDrawer').classList.add('show');
     this.wire(); },
   close(){ document.getElementById('drawerScrim').classList.remove('show'); document.getElementById('plannerDrawer').classList.remove('show'); },
   variantRow(service,v,idx){ const price=+v.price||0; const isHotel=service.category==='Hotel';
-    const subBits=[]; if(v.capacity) subBits.push(ic('users')+' Sleeps '+v.capacity); if(v.departureTime) subBits.push(ic('clock')+' '+esc(v.departureTime)); if(v.beds) subBits.push(esc(v.beds)); if(v.duration) subBits.push('Duration '+esc(v.duration));
+    const subBits=[]; if(v.capacity) subBits.push(ic('users')+(isHotel?' Sleeps ':' Capacity ')+v.capacity); else if(isHotel||Recommendation.basis(service)==='per_vehicle_per_way')subBits.push('Capacity unverified — check with provider'); if(v.departureTime) subBits.push(ic('clock')+' '+esc(v.departureTime)); if(v.beds) subBits.push(esc(v.beds)); if(v.duration) subBits.push('Duration '+esc(v.duration));
     if(isHotel){ const dRooms=this.defaultQty(service,v), dNights=this.defaultNights();
       return '<div class="variant-row" data-vidx="'+idx+'" data-price="'+price+'" data-hotel="1">'
       +'<div class="variant-top"><div><b>'+esc(v.name)+'</b>'+(subBits.length?'<div class="variant-sub">'+subBits.join(' \u00b7 ')+'</div>':'')+'</div>'+UI.price(price,'MMK/room/night')+'</div>'
@@ -1292,9 +1309,10 @@ const Drawer = {
       +'<button class="btn btn-primary btn-sm" onclick="Drawer.add('+idx+')">'+ic('plus')+' Add this room</button></div>'; }
     const dq=this.defaultQty(service,v);
     return '<div class="variant-row" data-vidx="'+idx+'" data-price="'+price+'">'
-    +'<div class="variant-top"><div><b>'+esc(v.name)+'</b>'+(subBits.length?'<div class="variant-sub">'+subBits.join(' \u00b7 ')+'</div>':'')+'</div>'+UI.price(price,this.unitLabel(service.pricing_type))+'</div>'
-    +(service.category==='Transport'?'<div class="field"><label>Journey direction</label><select class="transport-leg"><option value="out">Outbound</option><option value="back">Return</option></select></div>':'')
-     +'<div class="qty-block"><label>'+(service.category==='Transport'?'Tickets':'Participants')+'</label>'+this.stepper(idx,'qty',dq,1)+'</div>'
+    +'<div class="variant-top"><div><b>'+esc(v.name)+'</b>'+(subBits.length?'<div class="variant-sub">'+subBits.join(' \u00b7 ')+'</div>':'')+'</div>'+UI.price(price,Recommendation.basis(service)==='per_vehicle_per_way'?'MMK / vehicle / way':this.unitLabel(service.pricing_type))+'</div>'
+    +(service.category==='Transport'?'<div class="field"><label>Journey direction</label><select class="transport-leg"><option value="out"'+(v.direction==='back'?' disabled':'')+(v.direction!=='back'&&this.preferredLeg!=='back'?' selected':'')+'>Outbound</option><option value="back"'+(v.direction==='out'?' disabled':'')+((v.direction==='back'||(!v.direction&&this.preferredLeg==='back'))?' selected':'')+'>Return</option></select></div>':'')
+    +(service.category==='Activity'?'<div class="field"><label>Activity date</label><input class="activity-date" type="date" min="'+esc(activePlan().startDate)+'" max="'+esc(activePlan().endDate)+'" value="'+esc(activePlan().startDate)+'"></div>':'')
+     +'<div class="qty-block"><label>'+(service.category==='Transport'?(Recommendation.basis(service)==='per_vehicle_per_way'?'Vehicles':'Tickets'):'Participants')+'</label>'+this.stepper(idx,'qty',dq,1)+'</div>'
     +'<div class="variant-total"><span style="font-size:.82rem;color:var(--mist)">Total</span><b class="mono-num" data-total="'+idx+'">'+money(price*dq)+' MMK</b></div>'
     +'<button class="btn btn-primary btn-sm" onclick="Drawer.add('+idx+')">'+ic('plus')+' Add</button></div>'; },
   stepper(idx,field,val,min){ return '<div class="qty-stepper" data-idx="'+idx+'" data-field="'+field+'"><button type="button" data-step="-1">'+ICONS.minus+'</button><input type="number" min="'+(min||1)+'" value="'+val+'"><button type="button" data-step="1">'+ICONS.plus+'</button></div>'; },
@@ -1311,18 +1329,18 @@ const Drawer = {
   async add(idx){ const s=this.service; const row=document.querySelector('.variant-row[data-vidx="'+idx+'"]'); if(!row) return;
     const plan=activePlan(); if(!plan) return;
     const price=+row.dataset.price;
-    const variants=(s.category==='Transport'?s.officialSchedules:s.roomTypes)||[{id:'base',name:'Standard',price:s.price}];
-    const v=variants[idx]||{name:'Standard'};
+    const v=this.variants[idx]; if(!v)return;
     const btn=row.querySelector('button.btn-primary'); if(btn){ btn.disabled=true; }
     try{
       if(row.dataset.hotel){
         const rooms=+row.querySelector('[data-field="rooms"] input').value; const nights=+row.querySelector('[data-field="nights"] input').value;
-        await API.plans.addItem(plan.id,s,{ quantity:rooms, notes:'nights='+nights, selectedUnitPrice:price, selectedTotalPrice:price*rooms*nights, selectedVariant:v.name!=='Standard'?v:null });
+        await API.plans.addItem(plan.id,s,{ quantity:rooms, notes:'nights='+nights, selectedUnitPrice:price, selectedTotalPrice:price*rooms*nights, selectedVariant:v.isBase?null:v });
         UI.toast('Added \u201c'+s.name+' \u00b7 '+v.name+'\u201d \u2014 '+rooms+' room'+(rooms===1?'':'s')+', '+nights+' night'+(nights===1?'':'s'),'success');
       } else {
         const qty=+row.querySelector('[data-field="qty"] input').value;
-        const opts={ quantity:qty, selectedUnitPrice:price, selectedTotalPrice:price*qty, selectedVariant:v.name!=='Standard'?v:null };
-        if(s.category==='Transport'){ opts.direction=row.querySelector('.transport-leg').value; }
+        const opts={ quantity:qty, selectedUnitPrice:price, selectedTotalPrice:price*qty, selectedVariant:v.isBase?null:v };
+        if(s.category==='Transport'){ opts.direction=row.querySelector('.transport-leg').value; if(v.direction&&v.direction!==opts.direction)throw new Error('Choose a matching journey direction'); }
+        if(s.category==='Activity'){ opts.date=row.querySelector('.activity-date')?.value||null; }
         await API.plans.addItem(plan.id,s,opts);
         UI.toast('Added \u201c'+s.name+'\u201d \u2014 qty '+qty,'success');
       }

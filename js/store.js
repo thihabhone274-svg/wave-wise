@@ -17,11 +17,12 @@ function _clockToMinutes(value) {
   if (typeof value === 'number') return value;
   var s = String(value).trim();
   if (!s) return null;
+  var sqlTime=s.match(/^(\d{1,2}):(\d{2}):(\d{2})(?:\.\d+)?$/); if(sqlTime){ const h=Number(sqlTime[1]),m=Number(sqlTime[2]),sec=Number(sqlTime[3]); return h<24&&m<60&&sec<60?h*60+m+sec/60:null; }
   var direct = s.match(/^(\d{1,2})(?::?(\d{2}))?$/);
   if (direct) {
     var hh = Number(direct[1]);
     var mm = Number(direct[2] || '0');
-    return hh * 60 + mm;
+    return hh<24&&mm<60?hh*60+mm:null;
   }
   var mer = s.match(/^(\d{1,2}):(\d{2})\s*([ap]m)$/i);
   if (mer) {
@@ -188,7 +189,7 @@ var Compute = {
       var qty = _itemQty(item);
       if (item.category === 'Hotel') {
         var nights = _itemNights(item, plan);
-        var checkIn = (item.date && item.endTime) ? item.date : plan.startDate;
+        var checkIn = item.date || plan.startDate;
         for (var k = 0; k < nights; k++) add(addDays(checkIn, k), price * qty);
       } else {
         add(item.date || plan.startDate, price * qty);
@@ -224,7 +225,7 @@ var Compute = {
     else if (!transport.some(function(i) { return i.direction === 'back'; })) w.push({ sev: 'info', ico: 'bus', title: 'Add return transportation', msg: 'You have an outbound trip but no return yet.', action: { label: 'Add return', route: '#/build?step=2' } });
     if (!active.some(function(i) { return i.category === 'Hotel'; })) w.push({ sev: 'high', ico: 'bed', title: 'No accommodation', msg: 'No confirmed or planned hotel for your stay.', action: { label: 'Find hotels', route: '#/build?step=2' } });
     var seen = {};
-    active.forEach(function(i) { var k = i.refId + '|' + (i.direction || ''); seen[k] = (seen[k] || 0) + 1; });
+    active.forEach(function(i) { var k = i.refId + '|' + (i.direction || '')+'|'+(i.variant_id||'')+'|'+(i.date||''); seen[k] = (seen[k] || 0) + 1; });
     if (Object.keys(seen).some(function(k) { return seen[k] > 1; })) w.push({ sev: 'medium', ico: 'copy', title: 'Duplicate service', msg: 'The same service appears more than once.', action: null });
     var acts = active.filter(function(i) { return i.category === 'Activity' && i.date; });
     for (var a = 0; a < acts.length; a++) {
@@ -236,82 +237,18 @@ var Compute = {
     }
     return w;
   },
-  /* Recommendations use a rough budget SPLIT to steer suggestions toward
-     a realistically-sized trip — not a hard rule, a starting point the
-     traveller can always override themselves.
-       Hotel — the real cost that matters isn't the trip's total budget,
-       it's what that leaves per person, per night (budget / (nights x
-       travellers)) — a room that sleeps `capacity` people costs each of
-       them price/capacity per night, and that should land in the
-       35–60% band of that per-person-per-night budget.
-       Transport  ~12–32% of the whole budget, round trip, every traveller
-       Activity   ~8–20% of the whole budget, PER activity (not the total)
-     Worked example: a couple, 400,000 MMK, 3 nights = 66,667/person/night.
-     A 70,000/night double room (35,000/person/night, 52.5%) matches; a
-     25,000/person/way bus (100,000 round trip for two, 25%) matches. */
   recommendations: function(services, ctx) {
-    ctx = ctx || {};
-    var L = window.__MTP_LIKES || {};
-    var disliked = Object.keys(L).filter(function(id) { return L[id] && L[id].mine === 'down'; });
-    var liked = Object.keys(L).filter(function(id) { return L[id] && L[id].mine === 'up'; });
-    var likedCats = {};
-    liked.forEach(function(id) { var s = API.services.get(id); if (s) likedCats[s.category] = true; });
-    var group = (ctx.group || '').toLowerCase();
-    var budgetPer = ctx.budgetPer || Infinity;
-    var budget = Number(ctx.budget) || 0;
-    var travelers = Math.max(1, Number(ctx.travelers) || 1);
-    var nights = Math.max(1, Number(ctx.nights) || 1);
-    var budgetPerPersonPerNight = budget / (nights * travelers);
-    var hotelBand = [budgetPerPersonPerNight * 0.35, budgetPerPersonPerNight * 0.60];
-    var transportBand = [budget * 0.12, budget * 0.32];
-    var activityBand = [budget * 0.08, budget * 0.20];
-    var scored = (services || []).filter(function(s) { return disliked.indexOf(s.id) < 0; }).map(function(s) {
-      var score = 0;
-      var labels = [];
-      if (!ctx.destination || s.destination === ctx.destination) score += 3;
-      var within, fitLabel;
-      if (budget > 0 && s.category === 'Hotel') {
-        // Which room this service would actually book by default: the
-        // cheapest listed room type, or the base price if none are listed.
-        var rooms = s.roomTypes || [];
-        var cheapest = rooms.length ? rooms.reduce(function(a, b) { return (Number(b.price) || 0) < (Number(a.price) || 0) ? b : a; }) : null;
-        var roomPrice = cheapest ? (Number(cheapest.price) || s.price) : s.price;
-        var cap = cheapest && cheapest.capacity ? Number(cheapest.capacity) : Compute.guessCapacityFallback(cheapest && cheapest.name);
-        var perPersonPerNight = roomPrice / Math.max(1, cap);
-        within = perPersonPerNight >= hotelBand[0] && perPersonPerNight <= hotelBand[1];
-        fitLabel = 'Fits Your Budget';
-      } else if (budget > 0 && s.category === 'Transport') {
-        var roundTrip = s.price * travelers * 2; // there and back, everyone
-        within = roundTrip >= transportBand[0] && roundTrip <= transportBand[1];
-        fitLabel = 'Fits Your Budget';
-      } else if (budget > 0 && s.category === 'Activity') {
-        within = s.price >= activityBand[0] && s.price <= activityBand[1];
-        fitLabel = 'Fits Your Budget';
-      } else {
-        within = s.price <= budgetPer;
-        fitLabel = 'Within Budget';
-      }
-      if (within) { score += 2; labels.push(fitLabel); }
-      score += s.rating;
-      if (s.rating >= 4.5) labels.push('Highly Rated');
-      var tags = (s.tags || []).join(' ').toLowerCase();
-      if (group.indexOf('family') >= 0 && (tags.indexOf('family') >= 0 || (s.facilities || []).join(' ').toLowerCase().indexOf('family') >= 0)) { score += 2; labels.push('Family Friendly'); }
-      /* A big group (5+) needs room/activity capacity that fits, whether or
-         not "Family" was picked as the travel style — a group of 5 friends
-         needs the same larger room a family of 5 would. */
-      if (travelers >= 5) {
-        if (s.category === 'Hotel' && (s.roomTypes || []).some(function(r) { return Number(r.capacity) >= Math.ceil(travelers / 2); })) { score += 2; labels.push('Fits Your Group'); }
-        if (s.category === 'Activity' && tags.indexOf('family') >= 0) score += 1;
-      }
-      if (ctx.purpose && tags.indexOf(ctx.purpose.toLowerCase()) >= 0) score += 1;
-      if (likedCats[s.category]) labels.unshift('Because you liked');
-      if (score >= 6) labels.unshift('Best Match');
-      else if (score >= 4) labels.push('Recommended');
-      if (labels.length === 0) labels.push('Suitable for this trip');
-      return { service: s, labels: labels, score: score };
-    });
-    scored.sort(function(a, b) { return b.score - a.score; });
-    return scored;
+    ctx=ctx||{};
+    const reactions=window.__MTP_LIKES||{};
+    if(ctx.budget==null) return Recommendation.discover(services,reactions);
+    const plan=ctx.plan||{items:ctx.items||[],startDate:ctx.startDate,endDate:ctx.endDate};
+    const items=plan.items||[], categorySpent={};
+    _active(items).forEach(i=>{categorySpent[i.category]=(categorySpent[i.category]||0)+_itemLineTotal(i,plan);});
+    return Recommendation.rank(services,{...ctx,items,spent:Compute.total(items,plan),categorySpent,reactions});
+  },
+  recommendationAssessment: function(services,ctx){
+    const plan=ctx.plan;
+    return Recommendation.assess(services,{...ctx,items:plan.items||[],spent:Compute.total(plan.items,plan),reactions:window.__MTP_LIKES||{}});
   }
 };
 
