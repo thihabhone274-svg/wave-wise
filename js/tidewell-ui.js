@@ -1147,7 +1147,7 @@ Pages.build = function(root){
     const ctx={plan,nights:Phase1.nightCount(plan.startDate,plan.endDate),travelers:plan.travelers,budget:plan.budget,destination:plan.destination,group:plan.travelGroup,purpose:plan.purpose};
     const recs=Recommendation.shortlist(Compute.recommendations(destServices,ctx),6);
     const assessment=Compute.recommendationAssessment(destServices,ctx);
-    const assessmentMessage=assessment.status==='over'?'Known essential options exceed the remaining budget.':assessment.status==='unknown'?'Some essential options or prices are missing. A complete trip estimate is not available.':'Known essential options can fit the remaining budget (estimate only).';
+    const assessmentMessage=assessment.status==='over'?'Known essential options exceed the remaining budget.':assessment.status==='unknown'?'Some essential options or prices are missing. A complete trip estimate is not available.':'Known missing essential options can fit the remaining budget (estimate only).';
     const TABS=[['hotel','Hotels','building','Hotel'],['out','Outbound','bus','Transport'],['activity','Activities','waves','Activity'],['dining','Dining','utensils','Restaurant']];
     const tabBar=TABS.map(t=>{ const cnt=SERVICES.filter(s=>s.destination===plan.destination&&s.isActive!==false&&s.category===t[3]).length;
       return '<button class="tab-btn'+(b.tab===t[0]?' active':'')+'" onclick="Pages._build.tab=\''+t[0]+'\';Pages._buildRefresh()">'+ic(t[2])+t[1]+' <span class="cnt">'+cnt+'</span></button>'; }).join('');
@@ -1300,7 +1300,7 @@ const Drawer = {
     this.wire(); },
   close(){ document.getElementById('drawerScrim').classList.remove('show'); document.getElementById('plannerDrawer').classList.remove('show'); },
   variantRow(service,v,idx){ const price=+v.price||0; const isHotel=service.category==='Hotel';
-    const subBits=[]; if(v.capacity) subBits.push(ic('users')+(isHotel?' Sleeps ':' Capacity ')+v.capacity); else if(isHotel||Recommendation.basis(service)==='per_vehicle_per_way')subBits.push('Capacity unverified — check with provider'); if(v.departureTime) subBits.push(ic('clock')+' '+esc(v.departureTime)); if(v.beds) subBits.push(esc(v.beds)); if(v.duration) subBits.push('Duration '+esc(v.duration));
+    const subBits=[]; if(v.capacity>0) subBits.push(ic('users')+(isHotel?' Sleeps ':' Capacity ')+v.capacity); else if(isHotel||Recommendation.basis(service)==='per_vehicle_per_way')subBits.push('Capacity unverified — check with provider'); if(v.departureTime) subBits.push(ic('clock')+' '+esc(v.departureTime)); if(v.beds) subBits.push(esc(v.beds)); if(v.duration) subBits.push('Duration '+esc(v.duration));
     if(isHotel){ const dRooms=this.defaultQty(service,v), dNights=this.defaultNights();
       return '<div class="variant-row" data-vidx="'+idx+'" data-price="'+price+'" data-hotel="1">'
       +'<div class="variant-top"><div><b>'+esc(v.name)+'</b>'+(subBits.length?'<div class="variant-sub">'+subBits.join(' \u00b7 ')+'</div>':'')+'</div>'+UI.price(price,'MMK/room/night')+'</div>'
@@ -1310,7 +1310,7 @@ const Drawer = {
     const dq=this.defaultQty(service,v);
     return '<div class="variant-row" data-vidx="'+idx+'" data-price="'+price+'">'
     +'<div class="variant-top"><div><b>'+esc(v.name)+'</b>'+(subBits.length?'<div class="variant-sub">'+subBits.join(' \u00b7 ')+'</div>':'')+'</div>'+UI.price(price,Recommendation.basis(service)==='per_vehicle_per_way'?'MMK / vehicle / way':this.unitLabel(service.pricing_type))+'</div>'
-    +(service.category==='Transport'?'<div class="field"><label>Journey direction</label><select class="transport-leg"><option value="out"'+(v.direction==='back'?' disabled':'')+(v.direction!=='back'&&this.preferredLeg!=='back'?' selected':'')+'>Outbound</option><option value="back"'+(v.direction==='out'?' disabled':'')+((v.direction==='back'||(!v.direction&&this.preferredLeg==='back'))?' selected':'')+'>Return</option></select></div>':'')
+    +(service.category==='Transport'?'<div class="field"><label>Journey direction</label><select class="transport-leg"><option value="out"'+(v.direction==='back'?' disabled':'')+((v.direction==='out'||(!v.direction&&this.preferredLeg!=='back'))?' selected':'')+'>Outbound</option><option value="back"'+(v.direction==='out'?' disabled':'')+((v.direction==='back'||(!v.direction&&this.preferredLeg==='back'))?' selected':'')+'>Return</option></select></div>':'')
     +(service.category==='Activity'?'<div class="field"><label>Activity date</label><input class="activity-date" type="date" min="'+esc(activePlan().startDate)+'" max="'+esc(activePlan().endDate)+'" value="'+esc(activePlan().startDate)+'"></div>':'')
      +'<div class="qty-block"><label>'+(service.category==='Transport'?(Recommendation.basis(service)==='per_vehicle_per_way'?'Vehicles':'Tickets'):'Participants')+'</label>'+this.stepper(idx,'qty',dq,1)+'</div>'
     +'<div class="variant-total"><span style="font-size:.82rem;color:var(--mist)">Total</span><b class="mono-num" data-total="'+idx+'">'+money(price*dq)+' MMK</b></div>'
@@ -1340,7 +1340,7 @@ const Drawer = {
         const qty=+row.querySelector('[data-field="qty"] input').value;
         const opts={ quantity:qty, selectedUnitPrice:price, selectedTotalPrice:price*qty, selectedVariant:v.isBase?null:v };
         if(s.category==='Transport'){ opts.direction=row.querySelector('.transport-leg').value; if(v.direction&&v.direction!==opts.direction)throw new Error('Choose a matching journey direction'); }
-        if(s.category==='Activity'){ opts.date=row.querySelector('.activity-date')?.value||null; }
+        if(s.category==='Activity'){ opts.date=row.querySelector('.activity-date')?.value||null; if(!opts.date)throw new Error('Choose an activity date'); }
         await API.plans.addItem(plan.id,s,opts);
         UI.toast('Added \u201c'+s.name+'\u201d \u2014 qty '+qty,'success');
       }

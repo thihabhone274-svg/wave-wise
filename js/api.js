@@ -208,6 +208,7 @@ const API = {
       const dir=Phase1.transportLeg(ref.category,opts.direction);
        if(ref.destination!==p.destination) throw new Error('Choose a service in this trip destination.');
        if(ref.category==='Restaurant') throw new Error('Dining is reference only.');
+       if(ref.isActive===false) throw new Error('Service is inactive.');
       const selectedVariant=opts.selectedVariant||null;
       const variantId=(selectedVariant&&(selectedVariant.variant_id||selectedVariant.id||selectedVariant.variantId))||null;
       const variantName=(selectedVariant&&(selectedVariant.name||selectedVariant.variant_name||selectedVariant.label))||null;
@@ -242,6 +243,12 @@ const API = {
       }
       qty=Phase1.positiveInt(opts.quantity??opts.qty??qty);
        Phase1.moneyValue(selectedUnitPriceValue);
+       if(selectedVariant){
+         const known=(ref.category==='Transport'?(ref.officialSchedules||ref.roomTypes||[]):(ref.roomTypes||[])).find(v=>(v.variant_id||v.id)===variantId);
+         if(!known||known.isActive===false||selectedVariant.isActive===false)throw new Error('Choose an active option belonging to this service.');
+         if(Number(known.price)!==selectedUnitPriceValue)throw new Error('Option price has changed. Reopen this service.');
+         if(ref.category==='Transport'&&known.direction&&known.direction!==dir)throw new Error('Choose a matching journey direction.');
+       } else if(ref.hasVariants) throw new Error('Choose a priced service option.');
        if(isHotelRow) Phase1.hotelNights(opts.notes,p);
        if(opts.date && (!Phase1.validDate(opts.date)||opts.date<p.startDate||opts.date>p.endDate)) throw new Error('Service date must fall within your trip.');
       const selectedTotalPriceValue=opts.selectedTotalPrice!=null?Number(opts.selectedTotalPrice):(selectedVariant&&selectedVariant.selected_total_price!=null?Number(selectedVariant.selected_total_price):(selectedVariant&&selectedVariant.selectedTotalPrice!=null?Number(selectedVariant.selectedTotalPrice):(Number(selectedPrice||0)*Number(qty||1))));

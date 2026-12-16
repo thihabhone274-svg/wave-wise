@@ -81,7 +81,7 @@ const Recommendation = (() => {
  }
  function rank(services,input={}){
   const ctx=context(input);
-  if(ctx.budget===null||!positive(ctx.travelers)||!Number.isInteger(num(ctx.nights))||num(ctx.nights)<0)return [];
+  if(ctx.budget===null||ctx.budget<0||!positive(ctx.travelers)||!Number.isInteger(num(ctx.nights))||num(ctx.nights)<0)return [];
   const need=missing(ctx), all=candidates(services,ctx), mins=estimateEssentials(all,need);
   const purpose=clean(ctx.purpose), group=clean(ctx.group||ctx.travelGroup);
   const allocation=targets[purpose]||targets.relaxation;
