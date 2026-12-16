@@ -85,6 +85,7 @@ var destinations = (destR.data||[]).map(function(r){
                   capacity:v.capacity!=null?Number(v.capacity):null,
                   priceUnit:v.price_unit||row.price_unit||'', isActive:v.is_active!==false,
                   durationMinutes:v.duration_minutes==null?null:Number(v.duration_minutes),
+                  notes:v.notes||'', direction:/^direction=(out|back)$/.test(v.notes||'')?v.notes.slice(10):null,
                   variant_type:v.variant_type || 'room',
                   startTime:v.start_time||v.departure_time||v.departure||'',
                   endTime:v.end_time||v.arrival_time||v.arrival||'',
