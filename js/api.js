@@ -73,21 +73,21 @@ const API = {
 
   async _loadSessionUser(){
     var c=_sb(); if(!c){ this._setSessionUser(null); return null; }
-    var s; try { s = await c.auth.getSession(); } catch(e){ s={data:{session:null}}; }
+    var s = await c.auth.getSession(); if(s.error) throw new Error(s.error.message);
     var sess = s.data && s.data.session;
     if(!sess){ this._setSessionUser(null); return null; }
     /* Refresh the access token on every boot so a wrong device clock (or any
        expiry) can't leave us waving a stale card the server rejects as 401. */
-    try { var r = await c.auth.refreshSession(); sess = (r.data && r.data.session) || sess; }
+    try { var r = await c.auth.refreshSession(); if(r.error || !r.data || !r.data.session) throw new Error(r.error?.message || 'Session expired'); sess = r.data.session; }
     catch(e){ try{ await c.auth.signOut({scope:'local'}); }catch(_){} this._setSessionUser(null); return null; }
     var u = sess.user; if(!u){ this._setSessionUser(null); return null; }
     var md=u.user_metadata||{}; var em=u.email||'';
     var pr=null;
     try{
-      var rr=await c.from('profiles').select('*').eq('user_id',u.id).maybeSingle(); if(!rr.error) pr=rr.data;
+      var rr=await c.from('profiles').select('*').eq('user_id',u.id).maybeSingle(); if(rr.error) throw new Error(rr.error.message); pr=rr.data;
       if(!pr){
         var profileData={ user_id:u.id, full_name:md.full_name||em.split('@')[0]||'Traveller', phone:md.phone||'', country:md.country||'Myanmar' };
-        var ir=await c.from('profiles').insert([profileData]).single(); if(!ir.error) pr=ir.data; else pr=profileData;
+        var ir=await c.from('profiles').insert([profileData]).select().single(); if(ir.error) throw new Error(ir.error.message); pr=ir.data;
       }
     }catch(e){}
     var obj=this._userFromAuth(u,pr); this._setSessionUser(obj);
@@ -101,29 +101,35 @@ const API = {
     var r=await c.auth.signUp({ email:d.email, password:d.password, options:{ data:{ full_name:d.full_name, phone:d.phone||'', country:d.country||'Myanmar' } } });
     if(r.error) throw new Error(r.error.message);
     if(!r.data.session) throw new Error('Check your email to confirm your address, then log in.');
-    await this._loadSessionUser(); return { user:window.__MTP_USER };
+    await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); if(window.UserData) await UserData.load(); return { user:window.__MTP_USER };
   },
   async login(cred){
     var c=_needSb();
     var r=await c.auth.signInWithPassword({ email:cred.email, password:cred.password });
     if(r.error) throw new Error('Incorrect email or password');
-    await this._loadSessionUser(); return { user:window.__MTP_USER };
+    await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); if(window.UserData) await UserData.load(); return { user:window.__MTP_USER };
   },
   async logout(){
     if(window.__MTP_SYNC){ try{ await window.__MTP_SYNC.push(); }catch(e){} }
-    var c=_sb(); if(c){ try{ await c.auth.signOut(); }catch(e){} } this._setSessionUser(null);
+    var c=_needSb(); var r=await c.auth.signOut(); if(r.error) throw new Error(r.error.message); this._setSessionUser(null);
   },
 
   /* ================= PROFILE / SECURITY ================= */
   async updateProfile(id,data){
-    var c=_sb();
-    if(c){ try{ await c.from('profiles').update({ full_name:data.full_name||null, phone:data.phone||null, country:data.country||null }).eq('user_id',id); }catch(e){}
-           try{ await c.auth.updateUser({ data:{ full_name:data.full_name } }); }catch(e){} }
-    if(window.__MTP_USER){ window.__MTP_USER = Object.assign({}, window.__MTP_USER, data); }
-    return window.__MTP_USER;
+    var c=_needSb(), me=this.getCurrentUser(); if(!me || me.id!==id) throw new Error('Sign in to edit your own profile.');
+    const patch={full_name:String(data.full_name||'').trim(),phone:data.phone||null,country:data.country||null};
+    if(!patch.full_name) throw new Error('Enter your name.');
+    const r=await c.from('profiles').update(patch).eq('user_id',id).select().single();
+    if(r.error || !r.data) throw new Error(r.error?.message || 'Profile was not updated.');
+    if(this.getCurrentUser()?.id===id) this._setSessionUser(Object.assign({},me,r.data));
+    return this.getCurrentUser();
   },
-  async changePassword(id,cur,nw){ var c=_needSb(); var r=await c.auth.updateUser({ password:nw }); if(r.error) throw new Error(r.error.message); return true; },
-  async deleteAccount(id){ var c=_sb(); if(c){ try{ await c.auth.signOut(); }catch(e){} } this._setSessionUser(null); showToast('Signed out. To fully erase the account, delete it in Supabase → Authentication → Users.','info'); return true; },
+  async changePassword(id,cur,nw){
+    var c=_needSb(), me=this.getCurrentUser(); if(!me || me.id!==id || !cur) throw new Error('Enter your current password.');
+    if(typeof nw!=='string'||nw.length<6) throw new Error('Use at least six characters.');
+    const r=await c.auth.updateUser({current_password:cur,password:nw}); if(r.error) throw new Error(r.error.message); return true;
+  },
+  async deleteAccount(){ throw new Error('Account deletion is not available in this version.'); },
 
   /* ================= PREFERENCES / NOTIFICATIONS / CONTACT ================= */
   async savePreferences(id,p){ const all=MTPStorage.get(K.prefs,{}); all[id]={...p,updated_at:new Date().toISOString()}; MTPStorage.set(K.prefs,all); this._scheduleShelfSync(); return all[id]; },
@@ -173,15 +179,35 @@ const API = {
     setActive:id=>{ USER_DATA._activeId=id; },
     async create(meta){
       const c=_needSb(); const u=window.__MTP_USER; if(!u) throw new Error('Please log in to start a trip.');
-      const row={ user_id:u.id, destination_id:_destUuidBySlug(meta.destination), plan_name:meta.name||'My Travel Plan',
-        start_date:meta.startDate, end_date:meta.endDate, traveler_count:meta.travelers||2, group_type:meta.travelGroup||'Friends',
-        purpose:meta.purpose||'Relaxation', total_budget:meta.budget||500000, status:'draft' };
+      meta=Phase1.planFields(meta);
+      const dest=_destUuidBySlug(meta.destination); if(!dest) throw new Error('Destination is unavailable.');
+      const row={ user_id:u.id, destination_id:dest, plan_name:meta.name,
+        start_date:meta.startDate, end_date:meta.endDate, traveler_count:meta.travelers, group_type:meta.travelGroup||'Friends',
+        purpose:meta.purpose||'Relaxation', total_budget:meta.budget, status:'draft' };
       const r=await c.from('travel_plans').insert([row]).select().single();
       if(r.error) throw new Error(r.error.message);
       const p=UserData.mapPlanRow(r.data,[]); USER_DATA.plans.unshift(p); USER_DATA._activeId=p.id;
       API.history.append({type:'plan_created',label:'Plan Created',target:p.name,planId:p.id}); return p; },
+    async updateMeta(planId,patch){
+      const c=_needSb(), u=API.getCurrentUser(), p=API.plans.get(planId);
+      if(!u||!p) throw new Error('Plan not found.');
+      const next=Phase1.planFields({...p,...patch});
+      const dest=_destUuidBySlug(next.destination); if(!dest) throw new Error('Destination is unavailable.');
+      if(next.destination!==p.destination && p.items.length) throw new Error('Remove existing services before changing destination.');
+      for(const it of p.items){
+        if(it.date && (it.date<next.startDate||it.date>next.endDate)) throw new Error('An existing service falls outside the new dates.');
+        if(it.category==='Hotel' && (next.startDate!==p.startDate||next.endDate!==p.endDate)) Phase1.hotelNights(it.notes||'nights=1',next);
+      }
+      const row={destination_id:dest,plan_name:next.name,start_date:next.startDate,end_date:next.endDate,traveler_count:next.travelers,total_budget:next.budget,group_type:next.travelGroup,purpose:next.purpose};
+      const r=await c.from('travel_plans').update(row).eq('plan_id',planId).eq('user_id',u.id).select().single();
+      if(r.error||!r.data) throw new Error(r.error?.message||'Trip was not updated.');
+      if(API.getCurrentUser()?.id!==u.id) throw new Error('Session changed.');
+      Object.assign(p,UserData.mapPlanRow(r.data,p.items)); return p;
+    },
     async addItem(planId,ref,opts){ opts=opts||{}; const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) throw new Error('Plan not found');
-      const dir=opts.direction||null;
+      const dir=Phase1.transportLeg(ref.category,opts.direction);
+       if(ref.destination!==p.destination) throw new Error('Choose a service in this trip destination.');
+       if(ref.category==='Restaurant') throw new Error('Dining is reference only.');
       const selectedVariant=opts.selectedVariant||null;
       const variantId=(selectedVariant&&(selectedVariant.variant_id||selectedVariant.id||selectedVariant.variantId))||null;
       const variantName=(selectedVariant&&(selectedVariant.name||selectedVariant.variant_name||selectedVariant.label))||null;
@@ -200,7 +226,7 @@ const API = {
          must never reach a Hotel row even if a room variant happened to
          carry a stray value in one of the fallback fields above. */
       const isHotelRow=(ref.category==='Hotel');
-      if(p.items.some(i=>i.refId===ref.id && (i.direction||null)===dir && (i.variant_id||'')===(variantId||''))) return p;
+      if(p.items.some(i=>i.refId===ref.id && (i.direction||null)===dir && (i.variant_id||'')===(variantId||'') && (i.date||null)===(opts.date||null))) throw new Error('This option is already in your trip. Edit its quantity instead.');
       const ppl=Math.max(1,p.travelers||1);
       const explicitQty=opts.quantity!=null?Number(opts.quantity):null;
       let qty=explicitQty!=null?explicitQty:(opts.qty!=null?Number(opts.qty):1);
@@ -209,12 +235,15 @@ const API = {
          are applied at total-cost time via Compute, not baked into quantity here.
          These are only used when nobody picked a quantity explicitly (e.g. via the
          planning drawer, which always sends an explicit qty). */
-      if(!explicitQty && !opts.qty){
+      if(opts.quantity==null && opts.qty==null){
         const pt=ref.pricing_type||'';
         if(pt==='per_way_per_person'||pt==='per_person'||pt==='free') qty=ppl;
         else qty=1;
       }
-      if(!Number.isFinite(qty)||qty<1) qty=1;
+      qty=Phase1.positiveInt(opts.quantity??opts.qty??qty);
+       Phase1.moneyValue(selectedUnitPriceValue);
+       if(isHotelRow) Phase1.hotelNights(opts.notes,p);
+       if(opts.date && (!Phase1.validDate(opts.date)||opts.date<p.startDate||opts.date>p.endDate)) throw new Error('Service date must fall within your trip.');
       const selectedTotalPriceValue=opts.selectedTotalPrice!=null?Number(opts.selectedTotalPrice):(selectedVariant&&selectedVariant.selected_total_price!=null?Number(selectedVariant.selected_total_price):(selectedVariant&&selectedVariant.selectedTotalPrice!=null?Number(selectedVariant.selectedTotalPrice):(Number(selectedPrice||0)*Number(qty||1))));
       const totalPrice=Number(selectedTotalPriceValue!=null?selectedTotalPriceValue:(Number(selectedPrice||0)*Number(qty||1)));
       const row={ plan_id:planId, service_id:serviceUuid, package_id:packageUuid, variant_id:variantId, leg:dir,
@@ -245,7 +274,7 @@ const API = {
       return p; },
     async removeItem(planId,itemId){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) return;
       const it=p.items.find(i=>i.id===itemId);
-      const r=await c.from('plan_items').delete().eq('plan_item_id',itemId); if(r.error) throw new Error(r.error.message);
+      if(!it) throw new Error('Item not found.'); const r=await c.from('plan_items').delete().eq('plan_item_id',itemId).eq('plan_id',planId).select().single(); if(r.error||!r.data) throw new Error(r.error?.message||'Item was not removed.');
       p.items=p.items.filter(i=>i.id!==itemId);
       if(it) API.history.append({type:'item_removed',label:'Service Removed',target:it.name,planId:p.id,refId:it.refId}); return p; },
     /* Patches one plan_item row directly (item_status, quantity, or notes —
@@ -256,13 +285,15 @@ const API = {
        the same insert/delete pattern as addItem/removeItem, just an update. */
     async updateItem(planId,itemId,patch){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) return;
       const idx=p.items.findIndex(i=>i.id===itemId); if(idx<0) return;
-      const r=await c.from('plan_items').update(patch).eq('plan_item_id',itemId).select().single();
+      if('quantity' in patch) patch.quantity=Phase1.positiveInt(patch.quantity);
+       if('notes' in patch && p.items[idx].category==='Hotel') Phase1.hotelNights(patch.notes,p);
+       const r=await c.from('plan_items').update(patch).eq('plan_item_id',itemId).eq('plan_id',planId).select().single();
       if(r.error) throw new Error(r.error.message);
       p.items[idx]=UserData.mapItemRow(r.data);
       return p; },
     async updateStatus(planId,status){ const c=_needSb(); const p=USER_DATA.plans.find(x=>x.id===planId); if(!p) return;
       const wasActive=(p.status==='active'||p.status==='confirmed'||p.status==='completed');
-      const r=await c.from('travel_plans').update({status:status}).eq('plan_id',planId); if(r.error) throw new Error(r.error.message);
+      const r=await c.from('travel_plans').update({status:status}).eq('plan_id',planId).select().single(); if(r.error||!r.data) throw new Error(r.error?.message||'Plan was not updated.');
       p.status=status;
       const nowActive=(status==='completed'||status==='confirmed'||status==='active');
       if(nowActive){

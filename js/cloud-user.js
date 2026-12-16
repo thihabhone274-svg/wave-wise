@@ -114,6 +114,8 @@ async function loadUserData(){
     var histR = await c.from('history_events').select('*').eq('user_id', u.id).order('created_at', { ascending: false }).limit(200);
     var notifR = await c.from('notifications').select('*').eq('user_id', u.id).order('created_at', { ascending: false }).limit(100);
 
+    for(const result of [itemsR,savedR,fbR,histR,notifR]) if(result.error) throw new Error(result.error.message);
+    if(window.__MTP_USER?.id!==u.id) throw new Error('Session changed during load');
     var itemsByPlan = {};
     (itemsR.data || []).forEach(function(row){ (itemsByPlan[row.plan_id] = itemsByPlan[row.plan_id] || []).push(_mapItemRow(row)); });
 
@@ -124,7 +126,7 @@ async function loadUserData(){
       history: (histR.data || []).map(_mapHistoryRow),
       notifications: (notifR.data || []).map(_mapNotifRow)
     };
-  } catch (e) { console.warn('loadUserData', e); }
+  } catch (e) { console.warn('loadUserData', e); throw e; }
   return window.USER_DATA;
 }
 

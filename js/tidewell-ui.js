@@ -546,7 +546,7 @@ const Auth = {
     buildShellNav(); Nav.go('explore'); UI.toast('Welcome, '+name.split(' ')[0]+'!','success'); },
   skip(){ document.getElementById('authScreen').style.display='none'; document.getElementById('app').style.display='block';
     buildShellNav(); Nav.go('explore'); UI.toast('Browsing as a guest — sign in anytime to save & plan','info'); },
-  async logout(){ await API.logout(); document.getElementById('app').style.display='none'; this.showAuth('login'); },
+  async logout(){ try{ await API.logout(); }catch(e){ UI.toast(e.message||'Sign out failed','error'); return; } document.getElementById('app').style.display='none'; this.showAuth('login'); },
   gate(actionLabel){ GateModal.open(actionLabel); }
 };
 
@@ -791,15 +791,15 @@ Pages.explore = function(root){
    +'<span class="energy-tag" style="margin:6px 0">'+ic('sparkles')+' Fresh coastal escapes, all summer</span>'
    +'<div class="hero-console">'
    +'<div class="hc-field"><label>Destination</label><select id="exDest">'+dests.map(d=>'<option value="'+d.id+'">'+esc(d.name)+'</option>').join('')+'</select></div>'
-   +'<div class="hc-field"><label>Dates</label><div style="display:flex;align-items:center;gap:4px"><input id="exDateStart" type="date" value="2026-11-12" style="font-size:.78rem;min-width:0"><span style="color:#6d8791;flex:none">\u2192</span><input id="exDateEnd" type="date" value="2026-11-16" style="font-size:.78rem;min-width:0"></div></div>'
+   +'<div class="hc-field"><label>Dates</label><div style="display:flex;align-items:center;gap:4px"><input id="exDateStart" type="date" value="'+Phase1.dateOffset(1)+'" style="font-size:.78rem;min-width:0"><span style="color:#6d8791;flex:none">\u2192</span><input id="exDateEnd" type="date" value="'+Phase1.dateOffset(4)+'" style="font-size:.78rem;min-width:0"></div></div>'
    +'<div class="hc-field"><label>Travelers</label><input id="exPax" type="number" min="1" value="2"></div>'
-   +'<div class="hc-field"><label>Budget / person</label><select id="exBudget"><option value="300000">300,000 MMK</option><option value="500000" selected>500,000 MMK</option><option value="800000">800,000 MMK</option></select></div>'
+   +'<div class="hc-field"><label>Total trip budget</label><select id="exBudget"><option value="300000">300,000 MMK</option><option value="500000" selected>500,000 MMK</option><option value="800000">800,000 MMK</option></select></div>'
    +'<button class="hc-go" onclick="Pages._exBuild()">'+ic('sparkles')+' Build My Trip</button>'
    +'</div>'
    +'<div class="hero-pop">'+dests.map(d=>'<button onclick="document.getElementById(\'exDest\').value=\''+d.id+'\'">'+esc(d.name)+'</button>').join('')+'</div>'
    +'<div class="hero-strip">'
    +'<span>'+ic('pin')+DESTINATIONS.length+' shores</span><span>'+ic('building')+SERVICES.length+' services</span><span>'+ic('box')+PACKAGES.length+' packages</span>'
-   +'<span>'+ic('check')+' Live availability</span></div>'
+   +'<span>'+ic('check')+' Curated services</span></div>'
    +'</div>'
    +'<svg class="hero-wave" viewBox="0 0 1440 90" preserveAspectRatio="none"><path d="M0 40C240 90 480 0 720 30C960 60 1200 10 1440 45V90H0Z" fill="var(--pearl)"/></svg>'
    +'</section>'
@@ -852,10 +852,10 @@ Pages._exBuild=async function(){
   const g=id=>document.getElementById(id);
   const meta={ name:'My New Trip',
     destination:(g('exDest')||{}).value||(DESTINATIONS[0]||{}).id||'',
-    startDate:(g('exDateStart')||{}).value||'2026-11-12',
-    endDate:(g('exDateEnd')||{}).value||'2026-11-16',
-    travelers:+((g('exPax')||{}).value)||2,
-    budget:+((g('exBudget')||{}).value)||500000,
+    startDate:(g('exDateStart')||{}).value,
+    endDate:(g('exDateEnd')||{}).value,
+    travelers:(g('exPax')||{}).value,
+    budget:(g('exBudget')||{}).value,
     travelGroup:'Friends',purpose:'Relaxation' };
   let p;
   try{ p=await API.plans.create(meta); }
@@ -1127,7 +1127,7 @@ Pages.build = function(root){
     body='<div class="card-surface reveal" style="padding:26px">'
     +'<div style="display:flex;align-items:center;gap:14px;padding:16px 18px;border-radius:16px;margin-bottom:22px;background:linear-gradient(120deg,var(--abyss),var(--abyss-3));color:#fff">'
     +'<span style="width:40px;height:40px;border-radius:11px;background:rgba(255,255,255,.14);display:flex;align-items:center;justify-content:center;flex:none">'+ic('waves')+'</span>'
-    +'<div><b style="font-family:var(--font-display);font-size:1.05rem">Where\'s the shore this time?</b><div style="font-size:.8rem;color:rgba(255,255,255,.75);margin-top:2px">Pick a beach or fix any detail below \u2014 it saves instantly, nothing to submit.</div></div>'
+    +'<div><b style="font-family:var(--font-display);font-size:1.05rem">Where\'s the shore this time?</b><div style="font-size:.8rem;color:rgba(255,255,255,.75);margin-top:2px">Pick a beach or fix any detail below \u2014 each edit saves to your account.</div></div>'
     +'</div>'
     +'<div class="reveal" style="display:flex;gap:8px;overflow-x:auto;padding-bottom:4px;margin-bottom:22px">'+DESTINATIONS.map(d=>'<button type="button" class="chip'+(d.id===plan.destination?' active':'')+'" data-dest="'+d.id+'" style="white-space:nowrap" onclick="Pages._buildPickDest(\''+d.id+'\')">'+ic('pin')+esc(d.name)+'</button>').join('')+'</div>'
     +'<div class="grid grid-2">'
@@ -1157,20 +1157,19 @@ Pages.build = function(root){
   root.innerHTML='<div class="page-pad page-pad-top container"><div class="reveal" style="margin-bottom:6px"><span class="eyebrow">'+(b.step===1?'Step 1 of 2':'Step 2 of 2')+'</span><h1 style="font-size:1.7rem">'+(b.step===1?'Plan a New Trip':esc(plan.name))+'</h1></div>'
   +stepper+tripHero+body+'</div>'+fab;
 };
-Pages._buildPickDest=function(id){
+Pages._buildPickDest=function(id){ return Pages._buildSetField('destination',id); };
+Pages._buildSetField=async function(key,val){
   const plan=activePlan(); if(!plan) return;
-  plan.destination=id;
-  const sel=document.getElementById('fldDest'); if(sel) sel.value=id;
-  document.querySelectorAll('[data-dest]').forEach(function(el){ el.classList.toggle('active', el.getAttribute('data-dest')===id); });
-  Pages._buildUpdateHero(plan);
-};
-Pages._buildSetField=function(key,val){
-  const plan=activePlan(); if(!plan) return;
-  if(key==='travelers') val=Math.max(1,Math.round(+val||1));
-  else if(key==='budget') val=Math.max(0,Math.round(+val||0));
-  plan[key]=val;
-  if(key==='destination'){ document.querySelectorAll('[data-dest]').forEach(function(el){ el.classList.toggle('active', el.getAttribute('data-dest')===val); }); }
-  Pages._buildUpdateHero(plan);
+  if(Pages._savingMeta){ UI.toast('Wait for the current trip edit to save.','info'); return; }
+  Pages._savingMeta=true;
+  const host=document.getElementById('viewHost');
+  const disabled=host?Array.from(host.querySelectorAll('input,select,button')).filter(el=>!el.disabled):[];
+  disabled.forEach(el=>el.disabled=true);
+  try{ await API.plans.updateMeta(plan.id,{[key]:val}); }
+  catch(e){ UI.toast(e.message||'Could not save trip','error'); }
+  finally{ Pages._savingMeta=false; disabled.forEach(el=>el.disabled=false);
+    if(Nav.page==='build'&&activePlan()?.id===plan.id) Pages._buildRefresh();
+  }
 };
 Pages._buildUpdateHero=function(plan){
   plan=plan||activePlan(); if(!plan) return;
@@ -1294,7 +1293,8 @@ const Drawer = {
     const dq=this.defaultQty(service,v);
     return '<div class="variant-row" data-vidx="'+idx+'" data-price="'+price+'">'
     +'<div class="variant-top"><div><b>'+esc(v.name)+'</b>'+(subBits.length?'<div class="variant-sub">'+subBits.join(' \u00b7 ')+'</div>':'')+'</div>'+UI.price(price,this.unitLabel(service.pricing_type))+'</div>'
-    +'<div class="qty-block"><label>'+(service.category==='Transport'?'Tickets':'Participants')+'</label>'+this.stepper(idx,'qty',dq,1)+'</div>'
+    +(service.category==='Transport'?'<div class="field"><label>Journey direction</label><select class="transport-leg"><option value="out">Outbound</option><option value="back">Return</option></select></div>':'')
+     +'<div class="qty-block"><label>'+(service.category==='Transport'?'Tickets':'Participants')+'</label>'+this.stepper(idx,'qty',dq,1)+'</div>'
     +'<div class="variant-total"><span style="font-size:.82rem;color:var(--mist)">Total</span><b class="mono-num" data-total="'+idx+'">'+money(price*dq)+' MMK</b></div>'
     +'<button class="btn btn-primary btn-sm" onclick="Drawer.add('+idx+')">'+ic('plus')+' Add</button></div>'; },
   stepper(idx,field,val,min){ return '<div class="qty-stepper" data-idx="'+idx+'" data-field="'+field+'"><button type="button" data-step="-1">'+ICONS.minus+'</button><input type="number" min="'+(min||1)+'" value="'+val+'"><button type="button" data-step="1">'+ICONS.plus+'</button></div>'; },
@@ -1322,7 +1322,7 @@ const Drawer = {
       } else {
         const qty=+row.querySelector('[data-field="qty"] input').value;
         const opts={ quantity:qty, selectedUnitPrice:price, selectedTotalPrice:price*qty, selectedVariant:v.name!=='Standard'?v:null };
-        if(s.category==='Transport'){ opts.direction=(plan.items.some(i=>i.refId===s.id&&i.direction==='out'))?'back':'out'; }
+        if(s.category==='Transport'){ opts.direction=row.querySelector('.transport-leg').value; }
         await API.plans.addItem(plan.id,s,opts);
         UI.toast('Added \u201c'+s.name+'\u201d \u2014 qty '+qty,'success');
       }
@@ -1368,7 +1368,7 @@ Pages.plans = function(root){
     +'<div style="display:flex;justify-content:space-between;margin-top:10px"><span class="price">'+money(t)+' <small>MMK</small></span><span class="fact-chip">'+pct+'% \u00b7 '+p.items.length+' item'+(p.items.length===1?'':'s')+'</span></div></div></article>'; }).join('')+'</div></div>';
 };
 Pages._newPlan=async function(){ if(State.isGuest){ Auth.gate('start planning a trip'); return; }
-  let p; try{ p=await API.plans.create({name:'My New Trip',destination:(DESTINATIONS[0]||{}).id||'',startDate:'2026-12-01',endDate:'2026-12-04',travelers:2,budget:500000,travelGroup:'Friends',purpose:'Relaxation'}); }
+  let p; try{ p=await API.plans.create({name:'My New Trip',destination:(DESTINATIONS[0]||{}).id||'',startDate:Phase1.dateOffset(1),endDate:Phase1.dateOffset(4),travelers:2,budget:500000,travelGroup:'Friends',purpose:'Relaxation'}); }
   catch(e){ UI.toast(e.message||'Could not start a trip','error'); return; }
   API.plans.setActive(p.id); Pages._build.step=1; Nav.go('build'); };
 
@@ -1454,6 +1454,15 @@ Pages.history = function(root){ let type='';
 
 /* ---------------- NOTIFICATIONS (3 real event-driven kinds only) ---------------- */
 Pages._notifOpen=function(idx){ goToEntry(State.notifications[idx]); };
+Pages._changePassword=async function(btn){
+  const me=API.getCurrentUser(); if(!me) return;
+  const current=document.getElementById('phase1Current'), next=document.getElementById('phase1New'), confirm=document.getElementById('phase1Confirm');
+  if(next.value!==confirm.value){ UI.toast('Passwords do not match','error'); return; }
+  btn.disabled=true;
+  try{ await API.changePassword(me.id,current.value,next.value); current.value=next.value=confirm.value=''; UI.toast('Password changed','success'); }
+  catch(e){ UI.toast(e.message||'Password change failed','error'); }
+  finally{ btn.disabled=false; }
+};
 Pages._saveProfile=async function(){
   const me=API.getCurrentUser(); if(!me) return;
   const data={ full_name:(document.getElementById('profFullName')||{}).value||me.full_name,
@@ -1646,33 +1655,15 @@ Pages.settings = function(root){
     +'<div class="field"><label>Country</label><input id="profCountry" value="'+esc(me.country||'Myanmar')+'"></div></div>'
     +'<button class="btn btn-primary" style="margin-top:18px" onclick="Pages._saveProfile()">Save changes</button></div>'; }
   } else if(tab==='preferences'){
-    if(State.isGuest){ content=lockedCard('your preferences'); }
-    else{
-    content='<div class="card-surface reveal" style="padding:24px"><div class="grid grid-2">'
-    +'<div class="field"><label>Typical budget / person</label><select><option>300,000 MMK</option><option selected>500,000 MMK</option><option>800,000 MMK</option></select></div>'
-    +'<div class="field"><label>Travel style</label><select><option selected>Relaxation</option><option>Adventure</option><option>Cultural</option></select></div>'
-    +'<div class="field"><label>Usual group</label><select><option>Solo</option><option selected>Couple</option><option>Family</option><option>Friends</option></select></div></div>'
-    +'<label style="font-size:.78rem;font-weight:700;color:var(--ink-soft);display:block;margin:18px 0 8px">Favourite destinations</label>'
-    +'<div style="display:flex;gap:8px;flex-wrap:wrap">'+DESTINATIONS.slice(0,2).map(d=>'<span class="chip active">'+esc(d.name)+' '+ic('x')+'</span>').join('')+'</div>'
-    +'<button class="btn btn-primary" style="margin-top:18px" onclick="UI.toast(\'Preferences saved!\',\'success\')">Save preferences</button></div>'; }
+    if(State.isGuest) content=lockedCard('your preferences');
+    else content='<div class="card-surface" style="padding:24px"><h4>Travel preferences</h4><p>Set your budget, group and purpose in each trip. Account-wide preferences are not available yet.</p></div>';
   } else if(tab==='security'){
-    if(State.isGuest){ content=lockedCard('security settings'); }
-    else{
-    content='<div class="card-surface reveal" style="padding:24px;margin-bottom:18px"><h4 style="margin-bottom:16px">Change password</h4>'
-    +'<div class="grid grid-2"><div class="field"><label>Current password</label><input type="password"></div><div></div><div class="field"><label>New password</label><input type="password"></div><div class="field"><label>Confirm new password</label><input type="password"></div></div>'
-    +'<button class="btn btn-primary" style="margin-top:16px" onclick="UI.toast(\'Password changed!\',\'success\')">Change password</button></div>'
-    +'<div class="card-surface reveal" style="padding:24px;margin-bottom:18px"><div style="display:flex;justify-content:space-between;align-items:center"><div><h4>Two-factor authentication</h4><small style="color:var(--mist)">Add an extra step when signing in.</small></div><button class="toggle" onclick="this.classList.toggle(\'on\')"></button></div></div>'
-    +'<div class="card-surface reveal" style="padding:24px;border-color:var(--danger-soft)"><h4 style="color:var(--danger);margin-bottom:8px">Danger zone</h4><p style="color:var(--mist);font-size:.86rem;margin-bottom:14px">Deleting your account removes your plans, saves and feedback.</p><button class="btn btn-danger-line" onclick="UI.toast(\'Please contact support to permanently delete your account.\',\'info\')">Delete Account</button></div>'; }
+    if(State.isGuest) content=lockedCard('security settings');
+    else content='<div class="card-surface" style="padding:24px"><h4>Change password</h4><div class="field"><label>Current password</label><input id="phase1Current" type="password" autocomplete="current-password"></div><div class="field"><label>New password</label><input id="phase1New" type="password" autocomplete="new-password"></div><div class="field"><label>Confirm password</label><input id="phase1Confirm" type="password" autocomplete="new-password"></div><button class="btn btn-primary" onclick="Pages._changePassword(this)">Change password</button><p style="margin-top:16px">Two-factor authentication and self-service account deletion are not available in this version.</p></div>';
   } else if(tab==='notification'){
-    if(State.isGuest){ content=lockedCard('notification settings'); }
-    else{
-    const rows=[['Email updates','notifEmail',true],['Trip reminders','notifReminders',true],['Price changes','notifPrice',false],['New packages','notifPackages',false]];
-    content='<div class="card-surface reveal" style="padding:24px">'
-    +rows.map(r=>'<div class="kv-row"><span>'+r[0]+'</span><button class="toggle'+(r[2]?' on':'')+'" onclick="this.classList.toggle(\'on\');UI.toast(\'Notification setting updated\',\'success\')"></button></div>').join('')+'</div>'; }
+    content='<div class="card-surface" style="padding:24px"><h4>Trip notifications</h4><p>In-app trip updates are available. Email and custom notification preferences are not available yet.</p><button class="btn btn-outline" onclick="Nav.go(\'notifications\')">View notifications</button></div>';
   } else if(tab==='language'){
-    content='<div class="card-surface reveal" style="padding:24px">'
-    +'<div class="field" style="max-width:320px"><label>Display language</label><select><option>English</option><option>\u1019\u103c\u1014\u103a\u1019\u102c (Myanmar)</option></select></div>'
-    +'<button class="btn btn-primary" style="margin-top:16px" onclick="UI.toast(\'Display language preference saved\',\'success\')">Save</button></div>';
+    content='<div class="card-surface" style="padding:24px"><h4>Language</h4><p>English is currently supported. Myanmar translation is not available yet.</p></div>';
   } else if(tab==='help'){
     const faqs=[['How does budget tracking work?','Every service you add to a trip has an explicit quantity you set yourself \u2014 hotels track rooms and nights separately, so your total is always price \u00d7 rooms \u00d7 nights, never a hidden guess.'],
       ['Can I book directly through Wave Wise?','No \u2014 Wave Wise is a planning and discovery tool. Every service links to the operator\u2019s own official website to complete a booking.'],
@@ -1681,10 +1672,7 @@ Pages.settings = function(root){
     content='<button class="btn btn-secondary reveal" style="margin-bottom:16px" onclick="Guide.open()">'+ic('help')+' Take the guided tour</button>'
     +'<div style="display:flex;flex-direction:column;gap:10px">'+faqs.map(f=>'<details class="card-surface reveal" style="padding:16px 18px"><summary style="cursor:pointer;font-weight:700">'+f[0]+'</summary><p style="color:var(--mist);margin-top:10px;font-size:.88rem;line-height:1.6">'+f[1]+'</p></details>').join('')+'</div>';
   } else if(tab==='contact'){
-    content='<div class="card-surface reveal" style="padding:24px">'
-    +'<div class="field" style="margin-bottom:14px"><label>Subject</label><select><option>General question</option><option>Report an issue</option><option>Partnership</option></select></div>'
-    +'<div class="field"><label>Message</label><textarea placeholder="How can we help?"></textarea></div>'
-    +'<button class="btn btn-primary" style="margin-top:16px" onclick="UI.toast(\'Message sent \u2014 we\u2019ll get back to you soon\',\'success\')">Send message</button></div>';
+    content='<div class="card-surface" style="padding:24px"><h4>Contact</h4><p>Online support messaging is not available in this version. Use Help &amp; FAQ for guidance.</p></div>';
   }
   const footBtn=State.isGuest
     ?'<button class="btn btn-primary" onclick="Auth.showAuth(\'login\')">'+ic('users')+' Sign In</button>'
