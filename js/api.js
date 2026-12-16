@@ -56,7 +56,7 @@ function _sb(){
     window.__MTP_SB = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY); return window.__MTP_SB; } } catch(e){}
   return null;
 }
-function _needSb(){ var c=_sb(); if(!c) throw new Error('Supabase is not connected yet — open via Live Server (Go Live) and check the two keys at the top of js/cloud.js.'); return c; }
+function _needSb(){ var c=_sb(); if(!c) throw new Error('Supabase is not connected. Open via Live Server and use Configure test database on the sign-in screen, or open the offline demo.'); return c; }
 
 const API = {
   setCatalog(obj){ if(obj){ CAT={ destinations:obj.destinations||[], providers:obj.providers||[], services:obj.services||[], packages:obj.packages||[] }; } },

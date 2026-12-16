@@ -879,3 +879,11 @@ html[data-theme="day"] .btn-primary,html[data-theme="night"] .btn-primary{backgr
 @media(prefers-reduced-motion:reduce){.svc-card,.plan-svc-card,.btn{transition:none!important;animation:none!important}}
 
 .reaction-feedback,.feedback-kind{font-size:.75rem;color:var(--mist)} .react-row{flex-wrap:wrap}
+
+/* Hotfix: compare glyph is a fixed-size icon, never a full-size raster image. */
+[data-icon="compare"]{display:inline-flex!important;align-items:center;justify-content:center;width:20px;height:20px;max-width:20px;max-height:20px;flex:0 0 20px;line-height:1}
+[data-icon="compare"] .compare-glyph{display:block;width:18px!important;height:18px!important;max-width:18px;max-height:18px;flex:none;pointer-events:none}
+#cmpToggleTop{width:38px!important;height:38px!important;min-width:38px;min-height:38px;max-width:38px;max-height:38px;padding:0!important;flex:0 0 38px;display:inline-flex;align-items:center;justify-content:center}
+.cmp-view-btn [data-icon="compare"]{width:16px;height:16px;flex-basis:16px}.cmp-view-btn .compare-glyph{width:16px!important;height:16px!important}
+.connection-panel{border:1px solid var(--line);border-radius:14px;padding:12px 14px;margin:14px 0;color:var(--ink);font-size:.82rem;background:var(--card)}
+.connection-panel #connectionStatus{font-weight:650;line-height:1.45;margin:0 0 8px}.connection-panel details{margin-bottom:8px}.connection-panel summary{cursor:pointer;color:var(--lagoon);font-weight:650}.connection-panel details p{font-size:.76rem;color:var(--mist);margin:8px 0}.connection-panel label{display:block;margin:8px 0 4px}.connection-panel input{width:100%;padding:9px;border:1px solid var(--line);border-radius:8px;background:var(--pearl-2);color:var(--ink);font:inherit}.connection-actions{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}.connection-panel>a{color:var(--lagoon);font-weight:650}

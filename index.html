@@ -48,6 +48,18 @@
   <div class="auth-right">
     <div class="auth-form-wrap">
       <div class="brand"><div class="brand-mark"><img src="assets/logo.png" alt="Wave Wise" loading="eager"></div><div><b>Wave Wise</b><small>Explore · Relax · Travel</small></div></div>
+      <section class="connection-panel" aria-label="Supabase connection">
+        <p id="connectionStatus" role="status" aria-live="polite">Checking database connection…</p>
+        <details id="connectionDetails"><summary>Configure test database</summary>
+          <p>Use a staging Supabase project with the Wave Wise schema. Configuration is kept in this browser tab session only. Do not use real accounts on a shared laptop.</p>
+          <form id="connectionForm">
+            <label for="connectionUrl">Project URL</label><input id="connectionUrl" type="url" required placeholder="https://project-ref.supabase.co" autocomplete="off">
+            <label for="connectionKey">Publishable API key</label><input id="connectionKey" type="password" required placeholder="sb_publishable_…" autocomplete="off">
+            <div class="connection-actions"><button type="submit" class="btn btn-primary btn-sm">Connect &amp; reload</button><button type="button" class="btn btn-outline btn-sm" id="clearConnection">Clear test connection</button></div>
+          </form>
+        </details>
+        <a href="demo.html">Open offline demo (no database required)</a>
+      </section>
       <div class="auth-tabs">
         <button id="authTabLogin" class="active" onclick="Auth.toggle('login')">Log in</button>
         <button id="authTabSignup" onclick="Auth.toggle('signup')">Sign up</button>
@@ -209,6 +221,7 @@
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0"></script>
 <script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
 <script src="https://unpkg.com/leaflet.markercluster@1.5.3/dist/leaflet.markercluster.js"></script>
+<script src="js/core/connection-setup.js"></script>
 <script src="js/cloud.js"></script>
 <script src="js/core/phase1.js"></script>
   <script src="js/api.js"></script>

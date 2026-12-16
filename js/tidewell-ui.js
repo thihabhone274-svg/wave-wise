@@ -44,7 +44,7 @@ minus:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="
 external:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2h6"/><polyline points="15 3 21 3 21 9"/><line x1="10" y1="14" x2="21" y2="3"/></svg>',
 info:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><line x1="12" y1="16" x2="12" y2="12"/><line x1="12" y1="8" x2="12" y2="8.01"/></svg>',
 help:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3"/><line x1="12" y1="17" x2="12" y2="17.01"/></svg>',
-compare:'<img src="assets/compare-icon.png" alt="" style="width:100%;height:100%;border-radius:50%;object-fit:cover">',
+compare:'<svg class="compare-glyph" viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="2.5" y="4" width="7" height="16" rx="1.8"/><rect x="14.5" y="4" width="7" height="16" rx="1.8"/><path d="M8 12h8M13 9l3 3-3 3M11 9l-3 3 3 3"/></svg>',
 alert:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.29 3.86 1.82 18a2 2 0 0 0 1.71 3h16.94a2 2 0 0 0 1.71-3L13.71 3.86a2 2 0 0 0-3.42 0Z"/><line x1="12" y1="9" x2="12" y2="13"/><line x1="12" y1="17" x2="12" y2="17.01"/></svg>',
 map:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><polygon points="1 6 1 22 8 18 16 22 23 18 23 2 16 6 8 2 1 6"/><line x1="8" y1="2" x2="8" y2="18"/><line x1="16" y1="6" x2="16" y2="22"/></svg>',
 clipboard:'<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1"/></svg>',
@@ -409,7 +409,7 @@ const GUEST_LOCK_LABEL={build:'build a trip',plans:'view your plans',saved:'save
 function compareClusterHTML(){
   const active=CompareMode.active, n=State.compare.size;
   return '<div class="cmp-cluster'+(active?' active':'')+'" id="cmpCluster">'
-    +'<button class="icon-slot" id="cmpToggleTop" onclick="CompareMode.toggle()" title="'+(active?'Exit compare mode':'Compare services')+'">'+ic('compare')+'</button>'
+    +'<button class="icon-slot" id="cmpToggleTop" type="button" aria-label="Compare services" aria-pressed="'+String(active)+'" onclick="CompareMode.toggle()" title="'+(active?'Exit compare mode':'Compare services')+'">'+ic('compare')+'</button>'
     +'<div class="cmp-actions" id="cmpActions">'
       +'<button class="icon-slot cmp-clear-btn" onclick="CompareMode.clear()" title="Clear comparison">'+ic('x')+'</button>'
       +'<button class="btn btn-primary btn-sm cmp-view-btn'+(n<2?' disabled':'')+'" id="cmpViewBtn" onclick="CompareDialog.tryOpen()">'+ic('compare')+' View <span id="cmpViewCount">'+n+'</span></button>'
@@ -499,7 +499,7 @@ const Nav = {
     const n=State.compare.size;
     const countEl=document.getElementById('cmpViewCount'); if(countEl) countEl.textContent=n;
     const viewBtn=document.getElementById('cmpViewBtn'); if(viewBtn) viewBtn.classList.toggle('disabled',n<2);
-    const topBtn=document.getElementById('cmpToggleTop'); if(topBtn) topBtn.title=CompareMode.active?'Exit compare mode':'Compare services';
+    const topBtn=document.getElementById('cmpToggleTop'); if(topBtn){topBtn.title=CompareMode.active?'Exit compare mode':'Compare services';topBtn.setAttribute('aria-pressed',String(CompareMode.active));}
   }
 };
 
@@ -1771,12 +1771,25 @@ document.getElementById('authWaveSlot').innerHTML=waveBG();
 Auth.paintScenes();
 paintIcons(document);
 
+function connectionStatus(message){const el=document.getElementById('connectionStatus');if(el)el.textContent=message;}
+document.getElementById('connectionForm').addEventListener('submit',e=>{
+  e.preventDefault();
+  try{ConnectionSetup.save(window.sessionStorage,document.getElementById('connectionUrl').value,document.getElementById('connectionKey').value);location.reload();}
+  catch(err){connectionStatus(err.message||'Unable to save this test connection.');}
+});
+document.getElementById('clearConnection').addEventListener('click',()=>{
+  try{ConnectionSetup.clear(window.sessionStorage);location.reload();}catch(err){connectionStatus('Unable to clear this browser session.');}
+});
+try{const saved=ConnectionSetup.read(window.sessionStorage);if(saved)document.getElementById('connectionUrl').value=saved.url;}catch(e){}
 (async function boot(){
   await API.bootstrap();
 
   const configured=(typeof supabaseConfigured==='function')&&supabaseConfigured();
   let sb=null;
-  if(window.supabase&&configured){ sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY); window.__MTP_SB=sb; }
+  if(!configured){connectionStatus('Not configured — enter a staging project URL and publishable key, or use offline demo.');document.getElementById('connectionDetails').open=true;}
+  else if(location.protocol==='file:'){connectionStatus('Use VS Code Live Server or a local HTTP server for the online application.');}
+  else if(!window.supabase||typeof window.supabase.createClient!=='function'){connectionStatus('Supabase SDK could not load. Check internet access or CDN blocking, then reload.');}
+  else{try{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);window.__MTP_SB=sb;connectionStatus('Checking catalog access…');}catch(e){connectionStatus('Supabase client could not start. Check the URL and publishable key.');}}
   if(sb){
     try{ await withTimeout(API._loadSessionUser(),8000,'session'); }
     catch(e){ console.warn('Session check failed, showing login:',(e&&e.message)||e); API._setSessionUser(null); }
@@ -1785,8 +1798,8 @@ paintIcons(document);
   if(sb){
     try{
       const cloud=await withTimeout(loadCloudCatalog(sb),30000,'cloud catalog');
-      if(cloud){ API.setCatalog(cloud); window.__MTP_CLOUD=true; }
-    }catch(e){ console.warn('Cloud catalog unavailable, keeping local:',(e&&e.message)||e); }
+      if(cloud){ API.setCatalog(cloud); window.__MTP_CLOUD=true; connectionStatus('Connected — catalog loaded. Use only dedicated test accounts.'); }
+    }catch(e){ console.warn('Cloud catalog unavailable, keeping local:',(e&&e.message)||e); connectionStatus('Catalog connection failed — check internet, project URL, key and table permissions. Offline demo remains available.'); }
     if(window.__MTP_USER && window.UserData){
       try{ await withTimeout(UserData.load(),15000,'user data'); if(API.notifications) API.notifications.checkTripReadiness(); }
       catch(e){ console.warn('User data unavailable:',(e&&e.message)||e); UI.toast('Could not load your saved trips. Check your connection.','error'); }

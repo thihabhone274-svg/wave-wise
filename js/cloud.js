@@ -10,6 +10,10 @@
    ============================================================ */
 var SUPABASE_URL = 'PASTE_YOUR_SUPABASE_URL';
 var SUPABASE_PUBLISHABLE_KEY = 'PASTE_YOUR_PUBLISHABLE_KEY';
+// Preserve manual developer settings; a valid tab-session configuration takes precedence.
+if(typeof window!=='undefined'&&typeof ConnectionSetup!=='undefined'){
+  try{var localConnection=ConnectionSetup.read(window.sessionStorage);if(localConnection){SUPABASE_URL=localConnection.url;SUPABASE_PUBLISHABLE_KEY=localConnection.apiKey;}}catch(e){}
+}
 
 function supabaseConfigured(){
   return !!(SUPABASE_URL && SUPABASE_URL.indexOf('PASTE_') < 0 &&
