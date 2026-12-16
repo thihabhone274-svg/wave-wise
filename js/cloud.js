@@ -39,7 +39,8 @@ async function loadCloudCatalog(sb){
     sb.from('package_inclusions').select('*'),
     sb.from('package_days').select('*')
   ]);
-  for (var i=0;i<R.length;i++){ if (R[i] && R[i].error) throw new Error(R[i].error.message); }
+  const tables=['service_categories','destinations','providers','amenities','service_amenities','service_variants','restaurant_details','services','packages','package_inclusions','package_days'];
+  for (var i=0;i<R.length;i++){ if (!R[i]||R[i].error||!Array.isArray(R[i].data)) throw new Error(tables[i]+': '+(R[i]?.error?.message||'Invalid catalog response')); }
   var catR=R[0], destR=R[1], provR=R[2], amenR=R[3], saR=R[4], varR=R[5], rdR=R[6], svcR=R[7], pkgR=R[8], incR=R[9], dayR=R[10];
 
   /* uuid -> useful value lookups */

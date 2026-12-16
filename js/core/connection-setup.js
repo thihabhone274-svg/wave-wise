@@ -10,6 +10,7 @@ const ConnectionSetup=(()=>{
  function read(storage){try{const raw=storage.getItem(key);if(raw){const c=JSON.parse(raw);return validate(c.url,c.apiKey);}}catch(e){}return null;}
  function save(storage,url,apiKey){const c=validate(url,apiKey);storage.setItem(key,JSON.stringify(c));return c;}
  function clear(storage){storage.removeItem(key);}
- return {validate,read,save,clear};
+ function startClient(sdk,url,apiKey,storage){if(!sdk||typeof sdk.createClient!=='function')throw Error('Supabase SDK could not load.');if(!storage)throw Error('Browser session storage is unavailable.');return sdk.createClient(url,apiKey,{auth:{storage,persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}});}
+ return {validate,read,save,clear,startClient};
 })();
 if(typeof module!=='undefined'&&module.exports)module.exports=ConnectionSetup;

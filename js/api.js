@@ -50,12 +50,7 @@ function _uuidsForRefId(refId){
 }
 
 /* ---- the single shared Supabase client (auth + catalog) ---- */
-function _sb(){
-  if (window.__MTP_SB) return window.__MTP_SB;
-  try { if (window.supabase && typeof supabaseConfigured==='function' && supabaseConfigured()){
-    window.__MTP_SB = window.supabase.createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY); return window.__MTP_SB; } } catch(e){}
-  return null;
-}
+function _sb(){ return window.__MTP_SB||null; }
 function _needSb(){ var c=_sb(); if(!c) throw new Error('Supabase is not connected. Open via Live Server and use Configure test database on the sign-in screen, or open the offline demo.'); return c; }
 
 const API = {
@@ -101,13 +96,13 @@ const API = {
     var r=await c.auth.signUp({ email:d.email, password:d.password, options:{ data:{ full_name:d.full_name, phone:d.phone||'', country:d.country||'Myanmar' } } });
     if(r.error) throw new Error(r.error.message);
     if(!r.data.session) throw new Error('Check your email to confirm your address, then log in.');
-    await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); if(window.UserData) await UserData.load(); return { user:window.__MTP_USER };
+    await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); try{if(window.UserData) await UserData.load();}catch(e){this._setSessionUser(null);throw new Error('Signed in, but account data could not load: '+e.message);} return { user:window.__MTP_USER };
   },
   async login(cred){
     var c=_needSb();
     var r=await c.auth.signInWithPassword({ email:cred.email, password:cred.password });
-    if(r.error) throw new Error('Incorrect email or password');
-    await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); if(window.UserData) await UserData.load(); return { user:window.__MTP_USER };
+    if(r.error) throw new Error(r.error.message||'Sign-in failed.');
+    await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); try{if(window.UserData) await UserData.load();}catch(e){this._setSessionUser(null);throw new Error('Signed in, but account data could not load: '+e.message);} return { user:window.__MTP_USER };
   },
   async logout(){
     if(window.__MTP_SYNC){ try{ await window.__MTP_SYNC.push(); }catch(e){ console.warn('Settings sync failed before logout',e); } }

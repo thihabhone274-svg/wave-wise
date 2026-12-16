@@ -545,6 +545,7 @@ const Auth = {
     const dc=document.getElementById('authStatDest'), sc=document.getElementById('authStatSvc'), pc=document.getElementById('authStatPkg');
     if(dc) dc.textContent=DESTINATIONS.length; if(sc) sc.textContent=SERVICES.filter(s=>s.category!=='Restaurant').length+'+'; if(pc) pc.textContent=PACKAGES.length; },
   async login(){
+    if(!API.isCloud()){UI.toast('Connect the database first.','error');return;}
     const email=(document.getElementById('loginEmail')||{}).value||'';
     const password=(document.getElementById('loginPassword')||{}).value||'';
     if(!email||!password){ UI.toast('Enter your email and password','error'); return; }
@@ -555,6 +556,7 @@ const Auth = {
     document.getElementById('authScreen').style.display='none'; document.getElementById('app').style.display='block';
     buildShellNav(); Nav.go('explore'); UI.toast('Welcome back!','success'); },
   async signup(){
+    if(!API.isCloud()){UI.toast('Connect the database first.','error');return;}
     const name=(document.getElementById('signupName')||{}).value||'';
     const email=(document.getElementById('signupEmail')||{}).value||'';
     const password=(document.getElementById('signupPassword')||{}).value||'';
@@ -566,7 +568,7 @@ const Auth = {
     if(btn){ btn.disabled=false; btn.style.opacity=1; }
     document.getElementById('authScreen').style.display='none'; document.getElementById('app').style.display='block';
     buildShellNav(); Nav.go('explore'); UI.toast('Welcome, '+name.split(' ')[0]+'!','success'); },
-  skip(){ document.getElementById('authScreen').style.display='none'; document.getElementById('app').style.display='block';
+  skip(){ if(!API.isCloud()){UI.toast('Connect the database before browsing.','error');return;} document.getElementById('authScreen').style.display='none'; document.getElementById('app').style.display='block';
     buildShellNav(); Nav.go('explore'); UI.toast('Browsing as a guest — sign in anytime to save & plan','info'); },
   async logout(){ try{ await API.logout(); }catch(e){ UI.toast(e.message||'Sign out failed','error'); return; } document.getElementById('app').style.display='none'; this.showAuth('login'); },
   gate(actionLabel){ GateModal.open(actionLabel); }
@@ -1772,6 +1774,7 @@ Auth.paintScenes();
 paintIcons(document);
 
 function connectionStatus(message){const el=document.getElementById('connectionStatus');if(el)el.textContent=message;}
+function connectionReady(ready){window.__MTP_CLOUD=!!ready;document.querySelectorAll('[data-requires-cloud]').forEach(b=>b.disabled=!ready);}
 document.getElementById('connectionForm').addEventListener('submit',e=>{
   e.preventDefault();
   try{ConnectionSetup.save(window.sessionStorage,document.getElementById('connectionUrl').value,document.getElementById('connectionKey').value);location.reload();}
@@ -1782,49 +1785,30 @@ document.getElementById('clearConnection').addEventListener('click',()=>{
 });
 try{const saved=ConnectionSetup.read(window.sessionStorage);if(saved)document.getElementById('connectionUrl').value=saved.url;}catch(e){}
 (async function boot(){
-  await API.bootstrap();
-
-  const configured=(typeof supabaseConfigured==='function')&&supabaseConfigured();
-  let sb=null;
-  if(!configured){connectionStatus('Not configured — enter a staging project URL and publishable key, or use offline demo.');document.getElementById('connectionDetails').open=true;}
-  else if(location.protocol==='file:'){connectionStatus('Use VS Code Live Server or a local HTTP server for the online application.');}
-  else if(!window.supabase||typeof window.supabase.createClient!=='function'){connectionStatus('Supabase SDK could not load. Check internet access or CDN blocking, then reload.');}
-  else{try{sb=window.supabase.createClient(SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY);window.__MTP_SB=sb;connectionStatus('Checking catalog access…');}catch(e){connectionStatus('Supabase client could not start. Check the URL and publishable key.');}}
-  if(sb){
-    try{ await withTimeout(API._loadSessionUser(),8000,'session'); }
-    catch(e){ console.warn('Session check failed, showing login:',(e&&e.message)||e); API._setSessionUser(null); }
-  }
-
-  if(sb){
-    try{
-      const cloud=await withTimeout(loadCloudCatalog(sb),30000,'cloud catalog');
-      if(cloud){ API.setCatalog(cloud); window.__MTP_CLOUD=true; connectionStatus('Connected — catalog loaded. Use only dedicated test accounts.'); }
-    }catch(e){ console.warn('Cloud catalog unavailable, keeping local:',(e&&e.message)||e); connectionStatus('Catalog connection failed — check internet, project URL, key and table permissions. Offline demo remains available.'); }
-    if(window.__MTP_USER && window.UserData){
-      try{ await withTimeout(UserData.load(),15000,'user data'); if(API.notifications) API.notifications.checkTripReadiness(); }
-      catch(e){ console.warn('User data unavailable:',(e&&e.message)||e); UI.toast('Could not load your saved trips. Check your connection.','error'); }
-    }
+  connectionReady(false);
+  try{await API.bootstrap();
+    if(!supabaseConfigured()){connectionStatus('Not configured — enter the publishable key and connect.');document.getElementById('connectionDetails').open=true;return;}
+    if(location.protocol==='file:'){connectionStatus('Open index.html via Live Server or a local HTTP server.');return;}
+    if(!window.supabase||typeof window.supabase.createClient!=='function'){connectionStatus('Supabase SDK could not load. Check internet/CDN access, then reload.');return;}
+    const sb=ConnectionSetup.startClient(window.supabase,SUPABASE_URL,SUPABASE_PUBLISHABLE_KEY,window.sessionStorage);
+    window.__MTP_SB=sb;connectionStatus('Checking catalog access…');
+    const cloud=await withTimeout(loadCloudCatalog(sb),30000,'cloud catalog');
+    if(!cloud.destinations.length||!cloud.services.length)throw Error('Catalog returned no destinations or services. Verify project schema and SELECT policies.');
+    API.setCatalog(cloud);Auth.paintScenes();connectionStatus('Connected — '+cloud.services.length+' services, '+cloud.packages.length+' packages. Loading account session…');
+    let restored=false;
+    try{await withTimeout(API._loadSessionUser(),12000,'session');
+      if(API.getCurrentUser()){await withTimeout(UserData.load(),15000,'user data');restored=true;}
+    }catch(e){console.warn('Account session unavailable',e);API._setSessionUser(null);connectionStatus('Catalog connected, but account session could not load. Sign in again.');}
+    connectionReady(true);
+    if(restored||!API.getCurrentUser())connectionStatus('Connected — catalog loaded: '+cloud.services.length+' services, '+cloud.packages.length+' packages. Use a dedicated test account.');
+    // Explicit login/register already load private data; avoid overlapping fetches in auth callbacks.
     sb.auth.onAuthStateChange(function(event,session){
-      if(event==='SIGNED_OUT'){ API._setSessionUser(null); return; }
-      if((event==='SIGNED_IN'||event==='TOKEN_REFRESHED'||event==='USER_UPDATED')&&session&&session.user){
-        const u=session.user;
-        const finish=pr=>{ API._setSessionUser(API._userFromAuth(u,pr));
-          const afterSync=()=>{ if(API.notifications) API.notifications.checkTripReadiness();
-            if(window.Store && typeof window.Store.reload==='function'){ window.Store.reload(); }
-            if(document.getElementById('app').style.display!=='none') Nav.refresh(); };
-          if(window.__MTP_SYNC && typeof window.__MTP_SYNC.pull==='function'){ window.__MTP_SYNC.pull().catch(()=>{}); }
-          if(window.UserData){ UserData.load().then(afterSync).catch(e=>{ console.warn('User data load failed',e); UI.toast('Could not load your account data. Try signing in again.','error'); }); } else { afterSync(); }
-        };
-        sb.from('profiles').select('*').eq('user_id',u.id).maybeSingle()
-          .then(rr=>finish(rr&&!rr.error?rr.data:null)).catch(()=>finish(null));
-      }
+      if(event==='SIGNED_OUT'){API._setSessionUser(null);if(document.getElementById('app').style.display!=='none')Auth.showAuth('login');}
+      if(event==='TOKEN_REFRESHED'&&API.getCurrentUser()&&session?.user?.id!==API.getCurrentUser().id){API._setSessionUser(null);Auth.showAuth('login');}
     });
-  }
-
-  try{ Store.subscribe(()=>Nav.renderSidebarPlanCard()); }catch(e){}
-
-  if(API.getCurrentUser()){ _enterApp(); } // real session restored — skip the auth screen
-  // else: leave the auth screen showing (its default state) for login / signup / skip-as-guest
+    Store.subscribe(()=>Nav.renderSidebarPlanCard());
+    if(restored){_enterApp();if(API.notifications)API.notifications.checkTripReadiness();}
+  }catch(e){connectionReady(false);window.__MTP_SB=null;API._setSessionUser(null);console.warn('Full application startup failed',e);connectionStatus('Catalog connection failed — '+(e.message||'check project URL, key and network')+'.');document.getElementById('connectionDetails').open=true;}
 })();
 
 

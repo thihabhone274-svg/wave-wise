@@ -33,7 +33,7 @@
       <div class="auth-left-features">
         <div><span class="ic"><i data-icon="check"></i></span> Free to plan, no booking fees, ever</div>
         <div><span class="ic"><i data-icon="external"></i></span> Every service links to its official website</div>
-        <div><span class="ic"><i data-icon="shield"></i></span> Your plans &amp; saves stay private to you</div>
+        <div><span class="ic"><i data-icon="shield"></i></span> Account access uses Supabase; security validation pending</div>
       </div>
     </div>
     <div class="auth-left-bottom">
@@ -51,9 +51,9 @@
       <section class="connection-panel" aria-label="Supabase connection">
         <p id="connectionStatus" role="status" aria-live="polite">Checking database connection…</p>
         <details id="connectionDetails"><summary>Configure test database</summary>
-          <p>Use a staging Supabase project with the Wave Wise schema. Configuration is kept in this browser tab session only. Do not use real accounts on a shared laptop.</p>
+          <p>Enter the project’s publishable key. The existing project URL is prefilled; change it for staging. Use a dedicated test account, preferably on staging. The production security release gate is still open. This browser tab stores the connection and session.</p>
           <form id="connectionForm">
-            <label for="connectionUrl">Project URL</label><input id="connectionUrl" type="url" required placeholder="https://project-ref.supabase.co" autocomplete="off">
+            <label for="connectionUrl">Project URL</label><input id="connectionUrl" type="url" required value="https://sfgyqehxhhkydbjzijek.supabase.co" placeholder="https://project-ref.supabase.co" autocomplete="off">
             <label for="connectionKey">Publishable API key</label><input id="connectionKey" type="password" required placeholder="sb_publishable_…" autocomplete="off">
             <div class="connection-actions"><button type="submit" class="btn btn-primary btn-sm">Connect &amp; reload</button><button type="button" class="btn btn-outline btn-sm" id="clearConnection">Clear test connection</button></div>
           </form>
@@ -72,9 +72,9 @@
           <div class="field"><label>Email</label><input id="loginEmail" type="email" placeholder="you@example.com" autocomplete="username"></div>
           <div class="field pw-field"><label>Password</label><input id="loginPassword" type="password" placeholder="••••••••" autocomplete="current-password">
             <button type="button" class="pw-eye" onclick="Auth.togglePw('loginPassword',this)"><i data-icon="eye"></i></button></div>
-          <button type="submit" class="btn btn-primary btn-lg btn-block" onclick="Auth.login()">Sign In <i data-icon="arrowR"></i></button>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" data-requires-cloud disabled onclick="Auth.login()">Sign In <i data-icon="arrowR"></i></button>
         </form>
-        <p class="auth-switch"><button class="link" onclick="Auth.skip()">Skip for now \u2014 continue as guest</button></p>
+        <p class="auth-switch"><button class="link" data-requires-cloud disabled onclick="Auth.skip()">Skip for now \u2014 continue as guest</button></p>
       </div>
 
       <div id="authSignupPane" style="display:none">
@@ -88,7 +88,7 @@
             <div class="pw-meter" id="pwMeter"><i></i><i></i><i></i><i></i></div>
             <div class="pw-hint" id="pwHint">Use 6+ characters</div>
           </div>
-          <button type="submit" class="btn btn-primary btn-lg btn-block" onclick="Auth.signup()">Create Account <i data-icon="arrowR"></i></button>
+          <button type="submit" class="btn btn-primary btn-lg btn-block" data-requires-cloud disabled onclick="Auth.signup()">Create Account <i data-icon="arrowR"></i></button>
         </form>
       </div>
 

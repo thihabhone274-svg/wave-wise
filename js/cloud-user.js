@@ -107,11 +107,13 @@ async function loadUserData(){
     var planRows = plansR.data || [];
     var planIds = planRows.map(function(p){ return p.plan_id; });
 
-    var itemsR = planIds.length ? await c.from('plan_items').select('*').in('plan_id', planIds) : { data: [] };
-    var savedR = await c.from('saved_items').select('*').eq('user_id', u.id);
-    var fbR = await c.from('feedback').select('*').eq('user_id', u.id).is('deleted_at', null).order('created_at', { ascending: false });
-    var histR = await c.from('history_events').select('*').eq('user_id', u.id).order('created_at', { ascending: false }).limit(200);
-    var notifR = await c.from('notifications').select('*').eq('user_id', u.id).order('created_at', { ascending: false }).limit(100);
+    var [itemsR,savedR,fbR,histR,notifR]=await Promise.all([
+      planIds.length ? c.from('plan_items').select('*').in('plan_id', planIds) : Promise.resolve({data:[]}),
+      c.from('saved_items').select('*').eq('user_id',u.id),
+      c.from('feedback').select('*').eq('user_id',u.id).is('deleted_at',null).order('created_at',{ascending:false}),
+      c.from('history_events').select('*').eq('user_id',u.id).order('created_at',{ascending:false}).limit(200),
+      c.from('notifications').select('*').eq('user_id',u.id).order('created_at',{ascending:false}).limit(100)
+    ]);
 
     for(const result of [itemsR,savedR,fbR,histR,notifR]) if(result.error) throw new Error(result.error.message);
     if(window.__MTP_USER?.id!==u.id) throw new Error('Session changed during load');
