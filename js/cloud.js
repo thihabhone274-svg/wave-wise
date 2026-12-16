@@ -83,6 +83,8 @@ var destinations = (destR.data||[]).map(function(r){
                   price:Number(v.price)||0,
                   beds:v.description||'',
                   capacity:v.capacity!=null?Number(v.capacity):null,
+                  priceUnit:v.price_unit||row.price_unit||'', isActive:v.is_active!==false,
+                  durationMinutes:v.duration_minutes==null?null:Number(v.duration_minutes),
                   variant_type:v.variant_type || 'room',
                   startTime:v.start_time||v.departure_time||v.departure||'',
                   endTime:v.end_time||v.arrival_time||v.arrival||'',
@@ -93,16 +95,20 @@ var destinations = (destR.data||[]).map(function(r){
                   arrivalTime:v.end_time||v.arrival_time||v.arrival||''
                 }; });
     var rest  = svcRest[row.service_id];
+    var details=row.details&&typeof row.details==='object'&&!Array.isArray(row.details)?row.details:{};
+    var contextTags=Array.isArray(details.context_tags)?Array.from(new Set(details.context_tags.filter(t=>typeof t==='string'&&t.trim()).map(t=>t.trim().toLowerCase()))):[];
     var out = {
       id:row.slug, service_uuid:row.service_id, name:row.service_name, category:uiCat, destination:dest.slug||'', provider:provUuid2slug[row.provider_id]||'',
       description:row.long_description||row.short_description||'', price:Number(row.price_from)||0, priceUnit:row.price_unit||'',
       officialUrl:row.official_url||'', location:row.location_text||'', lat:num(row.latitude), lng:num(row.longitude),
       rating:num(row.rating_avg)||0, reviews:row.review_count||0, image:row.cover_image_url||'',
-      pricing_type:row.pricing_type||'', tags:facs.slice(), facilities:facs.slice()
+      pricing_type:row.pricing_type||'', tags:Array.from(new Set(facs.concat(contextTags))), facilities:facs.slice(),
+      contextTags:contextTags, pricingBasis:typeof details.pricing_basis==='string'?details.pricing_basis:null,
+      isActive:row.is_active!==false, isSimulated:details.is_simulated===true
     };
     if (vars.length) {
-      out.roomTypes = vars;
-      if (uiCat === 'Transport') out.officialSchedules = vars;
+      out.roomTypes = vars.filter(v=>v.isActive);
+      if (uiCat === 'Transport') out.officialSchedules = out.roomTypes.slice();
     }
     if (rest){ out.cuisine=rest.cuisine||undefined; out.priceNote=rest.price_note||undefined; if (rest.menu) out.menu=rest.menu; }
     return out;
