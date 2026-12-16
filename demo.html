@@ -1,0 +1,25 @@
+<!doctype html>
+<html lang="en" data-theme="day">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; connect-src 'none'; script-src 'self'; style-src 'self'; img-src 'self' data:; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>Wave Wise | Offline exhibition</title>
+<link rel="stylesheet" href="css/exhibition.css">
+</head>
+<body>
+<header><a class="brand" href="demo.html">Wave Wise <span>EXHIBITION LAB</span></a><button id="theme" type="button">Ocean Night</button></header>
+<main>
+<section class="hero"><p class="eyebrow">SIMULATED CATALOG · NO ACCOUNT · NO NETWORK</p><h1>Find your next escape.</h1><p>Explore how a real rule-based planner estimates trip costs, adapts to different travellers and explains recommendations.</p><a href="index.html">Open standard app (requires configuration)</a></section>
+<section class="panel"><h2>1. Choose a scenario</h2><label for="scenario">Traveller profile</label><select id="scenario"></select><p id="context"></p><button id="reset" type="button">Reset demo trip</button></section>
+<section class="stats" aria-label="Budget summary"><div><small>Total budget</small><strong id="budget">—</strong></div><div><small>Estimated selected cost</small><strong id="spent">—</strong></div><div><small>Remaining</small><strong id="remaining">—</strong></div></section>
+<section class="panel"><h2>2. Choose services</h2><p id="assessment" role="status" aria-live="polite"></p><p class="muted">Estimates cover selected services only, not booking availability or food. Over-budget choices are permitted with a warning.</p><label for="search">Search recommended options in this destination</label><input type="search" id="search" placeholder="Hotel, activity, transport…"><div id="recommendations" class="cards"></div></section>
+<section class="panel"><h2>3. Review your trip</h2><div id="items"></div><button type="button" id="preview">Preview share summary</button><textarea id="summary" aria-label="Simulated trip summary" rows="6" readonly hidden></textarea></section>
+<p id="error" role="alert"></p><footer>All listings, prices and schedules are fictional educational examples. No bookings, real customer records, maps or external provider requests are made here. Refresh resets the session.</footer>
+</main>
+<script src="js/cloud.js"></script>
+<script src="js/core/recommendation.js"></script>
+<script src="js/core/product-ux.js"></script>
+<script src="tests/fixtures/phase2_catalog.js"></script>
+<script src="js/core/exhibition.js"></script>
+<script src="js/exhibition-ui.js"></script>
+</body></html>
