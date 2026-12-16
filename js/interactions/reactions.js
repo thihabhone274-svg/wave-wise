@@ -49,7 +49,7 @@
     var client = sb(), uuid = serviceUuid(refId);
     if (!client || !uuid) return { up: 0, down: 0, mine: null };
     var res = await client.from('service_reactions').select('user_id,is_like').eq('service_id', uuid);
-    if (res.error || !res.data) return { up: 0, down: 0, mine: null };
+    if (res.error || !res.data) throw new Error(res.error?.message || 'Reaction counts unavailable');
     var me = currentUser(), up = 0, down = 0, mine = null;
     res.data.forEach(function (r) {
       if (r.is_like) up++; else down++;
@@ -75,44 +75,45 @@
     var ids = Array.from(new Set(Array.from(rows).map(function (r) { return r.dataset.ref; })));
     for (var i = 0; i < ids.length; i++) {
       var id = ids[i];
-      window.__MTP_LIKES[id] = await loadCounts(id);
-      refreshThumb(id);
+      try { window.__MTP_LIKES[id] = await loadCounts(id); refreshThumb(id); } catch(e) { console.warn('Reaction counts unavailable',e); }
     }
   }
 
   async function setReaction(refId, isLike) {
     var client = sb(), me = currentUser();
-    if (!client) return;
+    if (!client) { showToast('Reactions are unavailable offline','error'); return; }
     if (!me) {
       showToast('Log in to rate a service', 'info');
       if (typeof Auth !== 'undefined' && Auth.showAuth) Auth.showAuth('login');
       return;
     }
     var uuid = serviceUuid(refId);
-    if (!uuid) return;
+    if (!uuid) { showToast('Service is unavailable','error'); return; }
 
     var state = window.__MTP_LIKES[refId] || { up: 0, down: 0, mine: null };
     var already = state.mine === (isLike ? 'up' : 'down');
 
     try {
+      var result;
       if (already) {
-        await client.from('service_reactions').delete().eq('service_id', uuid).eq('user_id', me.id);
+        result=await client.from('service_reactions').delete().eq('service_id', uuid).eq('user_id', me.id);
       } else {
-        await client.from('service_reactions').upsert(
+        result=await client.from('service_reactions').upsert(
           [{ service_id: uuid, user_id: me.id, is_like: isLike, updated_at: new Date().toISOString() }],
           { onConflict: 'service_id,user_id' }
         );
       }
+      if(result.error) throw new Error(result.error.message);
     } catch (e) {
       showToast('Could not save your rating — try again', 'error');
       return;
     }
 
-    window.__MTP_LIKES[refId] = await loadCounts(refId);
-    refreshThumb(refId);
+    try { window.__MTP_LIKES[refId] = await loadCounts(refId); refreshThumb(refId); } catch(e) { showToast('Reaction saved; counts could not refresh','info'); return true; }
     if (!already) {
       showToast(isLike ? "Thanks — this helps other travellers" : 'Noted, thanks for the honest rating', isLike ? 'success' : 'info');
     }
+    return true;
   }
 
   // Detailed "why" -> private product feedback (existing feedback table),
@@ -122,7 +123,7 @@
       var s = (typeof API !== 'undefined' && API.services && API.services.get) ? API.services.get(refId) : null;
       if (!s || typeof API === 'undefined' || !API.feedback) return;
       await API.feedback.create({ refId: refId, refName: s.name, reasons: reasons, comment: '' });
-    } catch (e) {}
+    } catch (e) { showToast('Could not save feedback','error'); }
   }
 
   /* ---- floating "what didn't work?" popover — ONE shared instance,
@@ -201,8 +202,7 @@
       var refId = root2 && root2.dataset.pop;
       if (!refId) return;
       var reasons = Array.from(root2.querySelectorAll('.chip.sel')).map(function (c) { return c.dataset.r; });
-      setReaction(refId, false);
-      submitDislikeReason(refId, reasons);
+      setReaction(refId, false).then(saved=>{ if(saved && reasons.length && window.__MTP_LIKES[refId]?.mine==='down') submitDislikeReason(refId,reasons); });
       closeReasonPopover();
       return;
     }

@@ -1471,9 +1471,9 @@ Pages._saveProfile=async function(){
     UI.toast('Profile updated!','success'); Nav.updateGuestUI(); }
   catch(e){ UI.toast(e.message||'Could not update profile','error'); }
 };
-Pages._clearNotifs=async function(){ try{ await API.notifications.clear(); }catch(e){} Nav.go('notifications'); };
+Pages._clearNotifs=async function(){ try{ await API.notifications.clear(); }catch(e){ UI.toast(e.message||'Could not clear notifications','error'); return; } Nav.go('notifications'); };
 Pages.notifications = function(root){ let tab='All';
-  API.notifications.markAllRead().catch(function(){});
+  API.notifications.markAllRead().catch(function(e){ UI.toast(e.message||'Could not mark notifications read','error'); });
   const map={All:'',Warnings:'warning'};
   const draw=()=>{ const list=State.notifications.filter(n=>!map[tab]||n.kind===map[tab]);
     root.querySelector('#notifList').innerHTML=list.length?list.map(n=>{ const idx=State.notifications.indexOf(n); const linkable=!!(n.plan_id||n.refId);
@@ -1724,7 +1724,7 @@ paintIcons(document);
     }catch(e){ console.warn('Cloud catalog unavailable, keeping local:',(e&&e.message)||e); }
     if(window.__MTP_USER && window.UserData){
       try{ await withTimeout(UserData.load(),15000,'user data'); if(API.notifications) API.notifications.checkTripReadiness(); }
-      catch(e){ console.warn('User data unavailable:',(e&&e.message)||e); }
+      catch(e){ console.warn('User data unavailable:',(e&&e.message)||e); UI.toast('Could not load your saved trips. Check your connection.','error'); }
     }
     sb.auth.onAuthStateChange(function(event,session){
       if(event==='SIGNED_OUT'){ API._setSessionUser(null); return; }
@@ -1735,7 +1735,7 @@ paintIcons(document);
             if(window.Store && typeof window.Store.reload==='function'){ window.Store.reload(); }
             if(document.getElementById('app').style.display!=='none') Nav.refresh(); };
           if(window.__MTP_SYNC && typeof window.__MTP_SYNC.pull==='function'){ window.__MTP_SYNC.pull().catch(()=>{}); }
-          if(window.UserData){ UserData.load().then(afterSync).catch(afterSync); } else { afterSync(); }
+          if(window.UserData){ UserData.load().then(afterSync).catch(e=>{ console.warn('User data load failed',e); UI.toast('Could not load your account data. Try signing in again.','error'); }); } else { afterSync(); }
         };
         sb.from('profiles').select('*').eq('user_id',u.id).maybeSingle()
           .then(rr=>finish(rr&&!rr.error?rr.data:null)).catch(()=>finish(null));

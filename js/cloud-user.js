@@ -99,7 +99,6 @@ function _mapNotifRow(row){
 
 /* ---- the one-time load, called right after login ---- */
 async function loadUserData(){
-  window.USER_DATA = { plans: [], saved: [], feedback: [], history: [], notifications: [] };
   var c = window.__MTP_SB, u = window.__MTP_USER;
   if (!c || !u) return window.USER_DATA;
   try {
@@ -119,7 +118,9 @@ async function loadUserData(){
     var itemsByPlan = {};
     (itemsR.data || []).forEach(function(row){ (itemsByPlan[row.plan_id] = itemsByPlan[row.plan_id] || []).push(_mapItemRow(row)); });
 
+    var previousActive=window.USER_DATA._activeId;
     window.USER_DATA = {
+      _activeId:planRows.some(row=>row.plan_id===previousActive)?previousActive:null,
       plans: planRows.map(function(row){ return _mapPlanRow(row, itemsByPlan[row.plan_id] || []); }),
       saved: (savedR.data || []).map(_mapSavedRow).filter(Boolean),
       feedback: (fbR.data || []).map(_mapFeedbackRow),

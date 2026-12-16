@@ -68,7 +68,7 @@ const API = {
     return { id:u.id, email:em, full_name:p.full_name||md.full_name||(em?em.split('@')[0]:'Traveller'),
       phone:p.phone||md.phone||'', country:p.country||md.country||'Myanmar', avatar_url:p.avatar_url||md.avatar_url||'' }; },
   _scheduleShelfSync(){ if(window.__MTP_SYNC && typeof window.__MTP_SYNC.schedule==='function'){ window.__MTP_SYNC.schedule(); } },
-  _setSessionUser(u){ window.__MTP_USER = u||null; if(!u && window.USER_DATA){ window.USER_DATA={ plans:[], saved:[], feedback:[], history:[], notifications:[] }; } },
+  _setSessionUser(u){ const previous=window.__MTP_USER; window.__MTP_USER = u||null; if((!u || previous?.id!==u.id) && window.USER_DATA){ window.USER_DATA={ plans:[], saved:[], feedback:[], history:[], notifications:[] }; } },
   getCurrentUser(){ return window.__MTP_USER||null; },
 
   async _loadSessionUser(){
@@ -110,7 +110,7 @@ const API = {
     await this._loadSessionUser(); if(!window.__MTP_USER) throw new Error('No valid session. Please sign in again.'); if(window.UserData) await UserData.load(); return { user:window.__MTP_USER };
   },
   async logout(){
-    if(window.__MTP_SYNC){ try{ await window.__MTP_SYNC.push(); }catch(e){} }
+    if(window.__MTP_SYNC){ try{ await window.__MTP_SYNC.push(); }catch(e){ console.warn('Settings sync failed before logout',e); } }
     var c=_needSb(); var r=await c.auth.signOut(); if(r.error) throw new Error(r.error.message); this._setSessionUser(null);
   },
 
@@ -357,18 +357,18 @@ const API = {
     append(ev){ const c=_sb(); const u=window.__MTP_USER; if(!c||!u) return;
       const row={ user_id:u.id, event_type:ev.type, description:ev.label, metadata:{target:ev.target||'',planId:ev.planId||null,refId:ev.refId||null} };
       c.from('history_events').insert([row]).select().single().then(function(r){
-        if(!r.error && r.data) USER_DATA.history.unshift(UserData.mapHistoryRow(r.data));
+        if(r.error) throw new Error(r.error.message); if(r.data && API.getCurrentUser()?.id===u.id) USER_DATA.history.unshift(UserData.mapHistoryRow(r.data));
       }).catch(function(e){ console.warn('history.append',e); }); }
   },
   notifications:{
     list:()=>USER_DATA.notifications,
     unreadCount:()=>USER_DATA.notifications.filter(n=>!n.is_read).length,
     async markAllRead(){ const c=_sb(); const u=window.__MTP_USER; if(!c||!u) return;
-      USER_DATA.notifications.forEach(n=>{ n.is_read=true; });
-      try{ await c.from('notifications').update({is_read:true,read_at:new Date().toISOString()}).eq('user_id',u.id).eq('is_read',false); }catch(e){} },
+      const r=await c.from('notifications').update({is_read:true,read_at:new Date().toISOString()}).eq('user_id',u.id).eq('is_read',false); if(r.error) throw new Error(r.error.message);
+      if(API.getCurrentUser()?.id===u.id) USER_DATA.notifications.forEach(n=>{ n.is_read=true; }); },
     async clear(){ const c=_sb(); const u=window.__MTP_USER; if(!c||!u) return [];
-      try{ await c.from('notifications').delete().eq('user_id',u.id); }catch(e){}
-      USER_DATA.notifications=[]; return []; },
+      const r=await c.from('notifications').delete().eq('user_id',u.id); if(r.error) throw new Error(r.error.message);
+      if(API.getCurrentUser()?.id===u.id) USER_DATA.notifications=[]; return []; },
     /* Fires the notification itself. Internal — call through the three
        trigger points below (plan confirmed, budget exceeded, trip
        readiness), not directly from a page. */
@@ -376,7 +376,7 @@ const API = {
       const c=_sb(); const u=window.__MTP_USER; if(!c||!u) return;
       const row={ user_id:u.id, plan_id:planId||null, notification_type:type, title:title, message:message };
       c.from('notifications').insert([row]).select().single().then(function(r){
-        if(!r.error && r.data) USER_DATA.notifications.unshift(UserData.mapNotifRow(r.data));
+        if(r.error) throw new Error(r.error.message); if(r.data && API.getCurrentUser()?.id===u.id) USER_DATA.notifications.unshift(UserData.mapNotifRow(r.data));
       }).catch(function(e){ console.warn('notifications._create',e); }); },
     /* Trip starting soon but still missing a hotel or a return leg — the
        one genuinely useful reminder, since it can save an actual mistake.
