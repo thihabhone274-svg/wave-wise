@@ -877,3 +877,5 @@ html[data-theme="day"] .btn-primary,html[data-theme="night"] .btn-primary{backgr
 .react-btn.active{border-color:var(--lagoon);color:var(--lagoon)}
 @media(max-width:720px){.topbar-mini .phase4-search:not([hidden]){display:flex;max-width:none!important}.topbar-mini{flex-wrap:wrap;gap:8px}.topbar-mini .phase4-search{flex-basis:100%!important;order:10}.context-results{width:100%;max-width:100%}.share-options{grid-template-columns:1fr}.phase4-dialog{padding:18px}.share-actions .btn{flex:1}.svc-card:hover,.plan-svc-card:hover{transform:none}}
 @media(prefers-reduced-motion:reduce){.svc-card,.plan-svc-card,.btn{transition:none!important;animation:none!important}}
+
+.reaction-feedback,.feedback-kind{font-size:.75rem;color:var(--mist)} .react-row{flex-wrap:wrap}

@@ -306,7 +306,7 @@ const UI = {
     return '<button class="cmp-toggle-btn'+(on?' on':'')+'" data-cmptoggle="'+item.id+'" title="'+(on?'Remove from compare':'Add to compare')+'" onclick="event.stopPropagation();CompareMode.toggleItem(\''+item.id+'\')">'+ic(on?'check':'compare')+'</button>'; },
   amenityIcons(list){ const map={'Wi-Fi':'wifi','Pool':'pool','Air Conditioning':'snow','Restaurant':'utensils','Parking':'building','Beachfront':'waves'};
     return (list||[]).slice(0,4).map(f=>'<span title="'+esc(f)+'">'+ic(map[f]||'tag')+'</span>').join(''); },
-  likeDislike(item){ if(!item) return '';
+  likeDislike(item){ if(!item) return ''; if(!item.service_uuid)return '<button type="button" class="link" data-feedback-ref="'+esc(item.id)+'">Give feedback</button>';
     // Real engine: js/interactions/reactions.js drives every .thumb-row
     // on the page via one delegated click-listener + live Supabase
     // counts. It expects exactly this markup (data-ref + .thumb-up/
@@ -323,6 +323,7 @@ const UI = {
     return '<div class="react-row thumb-row" data-ref="'+item.id+'">'
     +'<button type="button" class="react-btn thumb thumb-up" data-act="up" aria-label="Like listing" aria-pressed="false" title="Like listing">'+ic('thumbUp')+'<span class="count">0</span></button>'
     +'<button type="button" class="react-btn thumb thumb-down" data-act="down" aria-label="Dislike listing" aria-pressed="false" title="Dislike listing">'+ic('thumbDown')+'<span class="count">0</span></button>'
+    +'<button type="button" class="link reaction-feedback" data-feedback-ref="'+esc(item.id)+'">Feedback</button>'
     +'</div>'; },
 
   /* ---- service card (browse contexts: grid) ---- */
@@ -1235,12 +1236,13 @@ Pages._recCard=function(r,plan){
 Pages._planCard=function(s,plan){ const inPlan=plan.items.some(i=>i.refId===s.id&&!['failed','disliked'].includes(i.item_status));
   if(s.category==='Restaurant') return Pages._restaurantCard(s);
   const quotes=Recommendation.options(s).map(v=>Recommendation.quote(s,v,{travelers:plan.travelers,nights:Phase1.nightCount(plan.startDate,plan.endDate)})).filter(Boolean).sort((a,b)=>a.total-b.total); const estimate=quotes[0];
-  return '<div class="plan-svc-card reveal" style="cursor:pointer" onclick="Drawer.open(\''+s.id+'\')">'
+  return '<div class="plan-svc-card reveal">'
   +'<div class="plan-svc-media">'+UI.poster(s)+'<div class="svc-overlay-top">'+UI.ratingPill(s)+(inPlan?'<span class="badge" style="background:var(--ok);color:#fff">'+ic('check')+' Added</span>':'')+'</div></div>'
   +'<div class="plan-svc-body"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b class="svc-title">'+esc(s.name)+'</b>'+UI.catBadge(s.category)+'</div>'
   +'<div class="svc-loc">'+ic('pin')+esc(s.location)+(s.rating?' \u00b7 '+UI.stars(s.rating)+' '+s.rating:'')+'</div>'
   +'<p class="plan-svc-desc">'+esc(s.description)+'</p>'
   +'<div class="plan-svc-facts">'+(s.facilities||[]).slice(0,3).map(f=>'<span class="fact-chip" style="background:var(--pearl-2);padding:3px 8px;border-radius:99px">'+esc(f)+'</span>').join('')+'</div>'
+  +UI.likeDislike(s)
   +'<div class="planner-estimate">'+(estimate?'<b>From '+money(estimate.total)+' MMK</b><small>'+esc(estimate.quantity+' '+estimate.unit+(s.category==='Hotel'?' × '+estimate.nights+' nights':s.category==='Transport'?' · one way':''))+'</small>':'<small>Group estimate unavailable — inspect options</small>')+'</div>'
   +'<div class="svc-foot">'+UI.price(s.price,s.priceUnit)+'<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();Drawer.open(\''+s.id+'\')">'+ic('plus')+' Choose option</button></div></div></div>'; };
 Pages._tripItemRow=function(it,plan){ const dropped=it.item_status==='failed'||it.item_status==='disliked';
@@ -1492,7 +1494,7 @@ Pages.history = function(root){ let type='';
   const ICO={plan_created:'calendar',item_added:'plus',official_clicked:'external',feedback_submitted:'chat',plan_confirmed:'badge'};
   const draw=()=>{ const el=root.querySelector('#histList');
     if(type==='feedback'){ el.innerHTML=State.feedback.length?State.feedback.map((f,i)=>{ const linkable=!!f.refId;
-        return '<div class="card-surface reveal'+(linkable?' click-row':'')+'" style="padding:16px 18px;display:flex;gap:14px;margin-bottom:12px"'+(linkable?' onclick="Pages._feedbackOpen('+i+')"':'')+'><span style="color:var(--lagoon)">'+ic('chat')+'</span><div style="flex:1"><b>'+esc(f.refName)+'</b><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+(f.reasons||[]).map(r=>'<span class="badge badge-soft">'+esc(ProductUX.feedbackLabel(r))+'</span>').join('')+'</div>'+(f.comment?'<p style="font-size:.85rem;color:var(--mist);font-style:italic">\u201c'+esc(f.comment)+'\u201d</p>':'')+'<small style="color:var(--faint)">'+new Date(f.createdAt).toLocaleDateString()+'</small></div>'+(linkable?'<span class="go-arrow">View '+ic('arrowR')+'</span>':'')+'</div>'; }).join(''):'<div class="empty-state"><div class="ic">'+ic('chat')+'</div><h3>No feedback yet</h3></div>';
+        return '<div class="card-surface reveal'+(linkable?' click-row':'')+'" style="padding:16px 18px;display:flex;gap:14px;margin-bottom:12px"'+(linkable?' onclick="Pages._feedbackOpen('+i+')"':'')+'><span style="color:var(--lagoon)">'+ic('chat')+'</span><div style="flex:1"><b>'+esc(f.refName)+'</b><small class="feedback-kind"> · '+esc(({like:'Positive',dislike:'Negative',report:'Report',suggestion:'Suggestion'})[f.type]||'Feedback')+'</small><div style="display:flex;gap:6px;flex-wrap:wrap;margin:6px 0">'+(f.reasons||[]).map(r=>'<span class="badge badge-soft">'+esc(ProductUX.feedbackLabel(r))+'</span>').join('')+'</div>'+(f.comment?'<p style="font-size:.85rem;color:var(--mist);font-style:italic">\u201c'+esc(f.comment)+'\u201d</p>':'')+'<small style="color:var(--faint)">'+new Date(f.createdAt).toLocaleDateString()+'</small></div>'+(linkable?'<span class="go-arrow">View '+ic('arrowR')+'</span>':'')+'</div>'; }).join(''):'<div class="empty-state"><div class="ic">'+ic('chat')+'</div><h3>No feedback yet</h3></div>';
       paintIcons(el); return; }
     const list=type?State.history.filter(h=>h.type===type):State.history;
     el.innerHTML=list.length?list.map(h=>{ const idx=State.history.indexOf(h); const linkable=!!(h.planId||h.refId);
@@ -1810,3 +1812,4 @@ paintIcons(document);
 
 
 document.addEventListener('click',e=>{if(!e.target.closest('#contextSearch'))Nav.clearSearch();});
+document.addEventListener('click',e=>{const b=e.target.closest('[data-feedback-ref]');if(!b)return;e.stopPropagation();const r=anyById(b.dataset.feedbackRef);if(r)FB.open(r.id,r.name,window.__MTP_LIKES?.[r.id]?.mine==='down'?'dislike':'like');},true);
