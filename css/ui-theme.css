@@ -841,3 +841,39 @@ body.compare-mode .cmp-toggle-btn.on{transform:scale(1.05)}
 .dislike-pop .reasons{display:flex;flex-wrap:wrap;gap:8px;margin-bottom:14px}
 .dislike-pop .chip.sel{border-color:var(--dawn);color:var(--dawn);background:var(--warn-soft)}
 .dp-acts{display:flex;justify-content:flex-end;gap:8px}
+
+/* Phase 4 — Coastal Daylight / Ocean Night. Keep existing layout and motion preferences. */
+html[data-theme="day"]{--pearl:#f8f4e9;--pearl-2:#edf8f4;--card:#fffefa;--card-tint:#eef8f4;--cream:#fff6df;--sand:#f3e4c8;--ink:#123e50;--ink-soft:#275768;--mist:#466975;--faint:#536f79;--line:#d5e5df;--line-2:#b2d3cc;--lagoon:#087e82;--lagoon-2:#0d95a6;--lagoon-soft:#c8f5ec;--dawn:#c74e2f;--dawn-2:#d36b39;--dawn-soft:#ffe0c4;--sun:#ffcf59;--shadow:0 12px 32px -16px rgba(18,62,80,.26)}
+html[data-theme="night"]{--pearl:#0b202c;--pearl-2:#081923;--card:#173744;--ink:#edf7f5;--ink-soft:#c5dfe1;--mist:#a6c3c7;--faint:#91afb5;--lagoon:#43d9c5;--lagoon-2:#24b5d4;--dawn:#c14f35;--dawn-2:#db784b}
+html[data-theme="day"] .hero{background:linear-gradient(135deg,#fff3d4,#b5efe7 60%,#82d7e0)}
+html[data-theme="night"] .hero{background:linear-gradient(145deg,#071a29,#12495a 70%,#4e4147)}
+html[data-theme="day"] .hero h1{background:linear-gradient(130deg,#123e50,#087e82 58%,#b7472b);background-clip:text;-webkit-background-clip:text}
+html[data-theme="day"] .btn-primary,html[data-theme="night"] .btn-primary{background:#b8492e;color:#fff}
+.phase4-search[hidden],.context-results[hidden],#nativeShare[hidden]{display:none!important}
+.phase4-search{min-width:0;position:relative}
+.phase4-search input,.phase4-search input:focus{width:100%;min-width:0}
+.context-results{position:absolute;top:calc(100% + 8px);left:0;width:max(100%,260px);max-width:min(360px,90vw);background:var(--card);border:1px solid var(--line);border-radius:16px;box-shadow:var(--shadow-lg);padding:6px;max-height:50vh;overflow:auto;z-index:65}
+.context-result{display:flex;flex-direction:column;text-align:left;width:100%;border:0;background:none;color:var(--ink);padding:12px;border-radius:10px;gap:4px}
+.context-result:hover,.context-result:focus-visible{background:var(--pearl-2)}
+.context-result small,.context-results p{color:var(--mist);font-size:.78rem}
+.context-results p{padding:12px}
+#fbModal{max-height:90dvh;overflow:auto}
+#fbModal .field{margin-bottom:12px}
+.feedback-hint{font-size:.8rem;line-height:1.5;color:var(--mist);margin:8px 0 12px}
+#fbReasons .chip{font-size:.78rem;min-height:36px}
+.phase4-dialog{border:1px solid var(--line);border-radius:22px;background:var(--card);color:var(--ink);padding:24px;width:min(540px,94vw);max-height:90dvh;overflow:auto;box-shadow:var(--shadow-lg)}
+.phase4-dialog::backdrop{background:rgba(7,27,38,.68)}
+.share-heading,.share-actions{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.share-options{border:1px solid var(--line);border-radius:12px;padding:10px 14px;display:grid;grid-template-columns:1fr 1fr;gap:10px;margin:12px 0}
+.share-options legend{font-size:.8rem;color:var(--mist);padding:0 4px}
+.share-options label{font-size:.83rem;display:flex;align-items:center;gap:6px}
+#sharePreview{width:100%;resize:vertical;min-height:130px;background:var(--pearl-2);border:1px solid var(--line);border-radius:12px;padding:12px;margin-bottom:14px;font:inherit;font-size:.82rem}
+.planner-estimate{display:flex;flex-direction:column;gap:3px;background:var(--pearl-2);padding:10px 12px;border-radius:10px;color:var(--ink)}
+.planner-estimate small,.simulation-label{font-size:.75rem;color:var(--mist)}
+.svc-card,.plan-svc-card{border-radius:18px}
+.svc-card .svc-title,.plan-svc-card .svc-title{font-size:1rem;line-height:1.35}
+.svc-card .svc-foot,.plan-svc-card .svc-foot{margin-top:auto;gap:8px;flex-wrap:wrap}
+.svc-card .svc-body,.plan-svc-card .plan-svc-body{gap:8px}
+.react-btn.active{border-color:var(--lagoon);color:var(--lagoon)}
+@media(max-width:720px){.topbar-mini .phase4-search:not([hidden]){display:flex;max-width:none!important}.topbar-mini{flex-wrap:wrap;gap:8px}.topbar-mini .phase4-search{flex-basis:100%!important;order:10}.context-results{width:100%;max-width:100%}.share-options{grid-template-columns:1fr}.phase4-dialog{padding:18px}.share-actions .btn{flex:1}.svc-card:hover,.plan-svc-card:hover{transform:none}}
+@media(prefers-reduced-motion:reduce){.svc-card,.plan-svc-card,.btn{transition:none!important;animation:none!important}}

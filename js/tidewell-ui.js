@@ -232,7 +232,7 @@ function providerName(k){ var p=API.providers.get(k); return p?p.name:''; }
    js/store.js (loaded earlier) are used as-is, business-rule math
    untouched, matching js/store.js exactly.
    ================================================================ */
-const State = { compare:new Set(), compareKind:'services', theme:'night' };
+const State = { compare:new Set(), compareKind:'services', theme:'day' };
 Object.defineProperties(State,{
   isGuest:{ get:function(){ return !API.getCurrentUser(); } },
   plans:{ get:function(){ return API.plans.list(); } },
@@ -334,6 +334,7 @@ const UI = {
       +'<div class="svc-body">'
       +'<div style="display:flex;justify-content:space-between;align-items:center">'+this.catBadge(s.category)+'<span class="svc-loc">'+ic('pin')+esc((s.location||'').split(',')[0]||'')+'</span></div>'
       +'<div class="svc-title">'+esc(s.name)+'</div>'
+      +(s.isSimulated?'<small class="simulation-label">Educational simulation</small>':'')
       +(s.rating?'<div style="display:flex;align-items:center;gap:6px;font-size:.78rem;font-weight:700">'+this.stars(s.rating)+'<span>'+s.rating+'</span><span style="color:var(--faint);font-weight:600">('+s.reviews+')</span></div>':'<div style="font-size:.78rem;color:var(--faint);font-weight:600">No ratings yet</div>')
       +'<div class="svc-amen">'+this.amenityIcons(s.facilities)+'</div>'
       +this.likeDislike(s)
@@ -1140,7 +1141,7 @@ Pages.build = function(root){
     +'<span class="fact-chip fact-chip-edit" id="tripHeroDate">'+ic('calendar')+'<input type="date" value="'+plan.startDate+'" onchange="Pages._buildSetField(\'startDate\',this.value)"><span>\u2192</span><input type="date" value="'+plan.endDate+'" onchange="Pages._buildSetField(\'endDate\',this.value)"></span>'
     +'<span class="fact-chip" id="tripHeroTrav">'+ic('users')+plan.travelers+' \u00b7 '+esc(plan.travelGroup)+'</span>'
     +'<span class="fact-chip" id="tripHeroBudget">'+ic('wallet')+'Budget '+money(plan.budget)+' MMK</span>'
-    +'<span class="status-pill status-'+plan.status+'" id="tripHeroStatus">'+esc(plan.status)+'</span></div></div>';
+    +'<span class="status-pill status-'+plan.status+'" id="tripHeroStatus">'+esc(plan.status)+'</span><button type="button" class="btn btn-outline btn-sm" onclick="TripShare.open()">Share trip</button></div></div>';
 
   let body='', fab='';
   if(b.step===1){
@@ -1228,19 +1229,20 @@ Pages._recCard=function(r,plan){
   +'<div class="svc-media" style="height:110px">'+UI.poster(s)+'<div class="svc-overlay-top">'+UI.ratingPill(s)+'</div></div>'
   +'<div class="svc-body" style="padding:12px 14px"><b>'+esc(s.name)+'</b><p style="font-size:.78rem">'+esc(r.variantName+(dir?' · '+dir:''))+'</p>'
   +'<div style="font-weight:700;margin-top:8px">'+money(r.total)+' MMK estimated</div><small>'+esc(qty)+'</small>'
-  +'<div style="font-size:.75rem;margin:8px 0">'+r.labels.map(label=>'<div>'+esc(label)+'</div>').join('')+'</div>'
+  +'<div style="font-size:.75rem;margin:8px 0">'+r.labels.slice(0,3).map(label=>'<div>'+esc(label)+'</div>').join('')+'</div>'
   +'<button class="btn btn-primary btn-sm" data-rec-service="'+esc(s.id)+'" data-rec-variant="'+esc(r.variantId||'')+'" data-rec-leg="'+esc(r.direction||'')+'" onclick="Drawer.open(this.dataset.recService,this.dataset.recVariant||null,this.dataset.recLeg||null)">Choose option</button></div></div>';
 };
-Pages._planCard=function(s,plan){ const inPlan=plan.items.some(i=>i.refId===s.id);
+Pages._planCard=function(s,plan){ const inPlan=plan.items.some(i=>i.refId===s.id&&!['failed','disliked'].includes(i.item_status));
   if(s.category==='Restaurant') return Pages._restaurantCard(s);
+  const quotes=Recommendation.options(s).map(v=>Recommendation.quote(s,v,{travelers:plan.travelers,nights:Phase1.nightCount(plan.startDate,plan.endDate)})).filter(Boolean).sort((a,b)=>a.total-b.total); const estimate=quotes[0];
   return '<div class="plan-svc-card reveal" style="cursor:pointer" onclick="Drawer.open(\''+s.id+'\')">'
   +'<div class="plan-svc-media">'+UI.poster(s)+'<div class="svc-overlay-top">'+UI.ratingPill(s)+(inPlan?'<span class="badge" style="background:var(--ok);color:#fff">'+ic('check')+' Added</span>':'')+'</div></div>'
   +'<div class="plan-svc-body"><div style="display:flex;justify-content:space-between;align-items:flex-start;gap:8px"><b class="svc-title">'+esc(s.name)+'</b>'+UI.catBadge(s.category)+'</div>'
   +'<div class="svc-loc">'+ic('pin')+esc(s.location)+(s.rating?' \u00b7 '+UI.stars(s.rating)+' '+s.rating:'')+'</div>'
   +'<p class="plan-svc-desc">'+esc(s.description)+'</p>'
   +'<div class="plan-svc-facts">'+(s.facilities||[]).slice(0,3).map(f=>'<span class="fact-chip" style="background:var(--pearl-2);padding:3px 8px;border-radius:99px">'+esc(f)+'</span>').join('')+'</div>'
-  +UI.likeDislike(s)
-  +'<div class="svc-foot">'+UI.price(s.price,s.priceUnit)+'<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();Drawer.open(\''+s.id+'\')">'+ic('plus')+' Set qty</button></div></div></div>'; };
+  +'<div class="planner-estimate">'+(estimate?'<b>From '+money(estimate.total)+' MMK</b><small>'+esc(estimate.quantity+' '+estimate.unit+(s.category==='Hotel'?' × '+estimate.nights+' nights':s.category==='Transport'?' · one way':''))+'</small>':'<small>Group estimate unavailable — inspect options</small>')+'</div>'
+  +'<div class="svc-foot">'+UI.price(s.price,s.priceUnit)+'<button class="btn btn-primary btn-sm" onclick="event.stopPropagation();Drawer.open(\''+s.id+'\')">'+ic('plus')+' Choose option</button></div></div></div>'; };
 Pages._tripItemRow=function(it,plan){ const dropped=it.item_status==='failed'||it.item_status==='disliked';
   const nights=Compute.itemNights(it,plan); const tot=Compute.itemLineTotal(it,plan);
   const qtyLabel='Qty '+it.qty+(it.category==='Hotel'?(' room'+(it.qty===1?'':'s')+' \u00b7 '+nights+' night'+(nights===1?'':'s')):'');
@@ -1394,6 +1396,17 @@ const FB = {
  }
 };
 document.addEventListener('keydown',e=>{if(e.key==='Escape'&&FB.ctx)FB.close();});
+const TripShare={
+ planId:null,
+ open(id){if(State.isGuest){Auth.gate('share a trip');return;}const p=id?API.plans.get(id):activePlan();if(!p)return UI.toast('No trip to share','info');this.planId=p.id;const d=document.getElementById('shareDialog');d.querySelectorAll('[data-share]').forEach(c=>{c.checked=false;c.onchange=()=>this.render();});document.getElementById('nativeShare').hidden=typeof navigator.share!=='function';this.render();if(!d.open)d.showModal();},
+ render(){const p=API.plans.get(this.planId);if(!p)return;const opts={};document.querySelectorAll('#shareDialog [data-share]').forEach(c=>opts[c.dataset.share]=c.checked);document.getElementById('sharePreview').value=ProductUX.shareText(p,destById(p.destination).name,opts,Compute.itemLineTotal);},
+ close(){document.getElementById('shareDialog').close();this.planId=null;},
+ text(){return document.getElementById('sharePreview').value;},
+ async copy(){try{if(!navigator.clipboard?.writeText)throw Error('Clipboard unavailable');await navigator.clipboard.writeText(this.text());UI.toast('Trip summary copied','success');}catch(e){const el=document.getElementById('sharePreview');el.focus();el.select();UI.toast('Select and copy the preview manually','info');}},
+ async send(){if(typeof navigator.share!=='function')return;try{await navigator.share({title:'Wave Wise trip summary',text:this.text()});}catch(e){if(e.name!=='AbortError')UI.toast('Device sharing failed — copy the summary instead','error');}},
+ download(){const url=URL.createObjectURL(new Blob([this.text()],{type:'text/plain;charset=utf-8'}));const a=document.createElement('a');a.href=url;a.download='wave-wise-trip.txt';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);}
+};
+
 /* ---------------- MY PLANS ---------------- */
 Pages.plans = function(root){
   const plans=State.plans;
@@ -1445,6 +1458,7 @@ Pages.plan = function(root,id){
   +'<div class="tide-meter"><i class="'+(snap.over?'over':'')+'" style="width:'+Math.min(100,snap.pct)+'%"></i></div>'
   +(bc.length?bc.map(c=>'<div class="legend-row"><span class="dot" style="background:'+CAT_COLOR[c]+'"></span>'+c+'<b>'+money(snap.byCategory[c])+'</b></div>').join(''):'')
   +(p.status==='active'?'<button class="btn btn-outline" onclick="State.activePlanId=\''+p.id+'\';Pages._build.step=2;Nav.go(\'build\')">'+ic('pencil')+' Edit plan</button>':'')
+  +'<button type="button" class="btn btn-outline" data-share-plan="'+esc(p.id)+'" onclick="TripShare.open(this.dataset.sharePlan)">Share trip summary</button>'
   +'<button class="btn btn-primary" onclick="Nav.go(\'map\',{mode:\'plan\'})">'+ic('map')+' View on Map</button>'
   +'</aside></div></div>';
 };
@@ -1540,7 +1554,7 @@ Pages._mapGetItems=function(){
   let list;
   if(st.mode==='plan') list=(plan?plan.items:[]).map(it=>{ const s=svcById(it.refId); return s?Object.assign({},s,{_qty:it.qty,_item:it}):null; }).filter(Boolean);
   else list=SERVICES.filter(s=>st.cats[s.category]);
-  return list.filter(s=>s.lat&&s.lng); // a real map can only pin what has real coordinates
+  return list.filter(s=>s.isActive!==false&&s.lat!=null&&s.lng!=null&&Number.isFinite(Number(s.lat))&&Number.isFinite(Number(s.lng))&&(!s._item||!['failed','disliked'].includes(s._item.item_status))); // a real map can only pin what has real coordinates
 };
 Pages.map = function(root,param){
   const st=Pages._mapState;
@@ -1682,8 +1696,8 @@ Pages.settings = function(root){
     content='<div class="card-surface reveal" style="padding:26px"><h4 style="margin-bottom:6px">Mood</h4><p style="color:var(--mist);font-size:.86rem;margin-bottom:16px">Switch between a bright sea-blue day look and the deep-ocean night look \u2014 applies everywhere, instantly.</p>'
     +'<div class="mood-toggle"><button class="'+(State.theme!=='day'?'active':'')+'" onclick="UI.setTheme(\'night\')">'+ic('moon')+' Night</button><button class="'+(State.theme==='day'?'active':'')+'" onclick="UI.setTheme(\'day\')">'+ic('sun')+' Day</button></div></div>'
     +'<div class="grid grid-2" style="margin-top:20px">'
-    +'<div class="card-surface reveal" style="padding:20px"><div class="poster poster-auth-1" style="height:90px;border-radius:12px;margin-bottom:12px"></div><b style="font-size:.86rem">Night mood</b><p style="color:var(--mist);font-size:.78rem;margin-top:3px">Deep ocean glass, glowing accents \u2014 the default.</p></div>'
-    +'<div class="card-surface reveal" style="padding:20px"><div class="poster poster-auth-2" style="height:90px;border-radius:12px;margin-bottom:12px;filter:brightness(1.25) saturate(.8)"></div><b style="font-size:.86rem">Day mood</b><p style="color:var(--mist);font-size:.78rem;margin-top:3px">Bright, white &amp; sea-blue \u2014 easier to read in daylight.</p></div>'
+    +'<div class="card-surface reveal" style="padding:20px"><div class="poster poster-auth-1" style="height:90px;border-radius:12px;margin-bottom:12px"></div><b style="font-size:.86rem">Ocean Night</b><p style="color:var(--mist);font-size:.78rem;margin-top:3px">Deep ocean, warm sunset accents.</p></div>'
+    +'<div class="card-surface reveal" style="padding:20px"><div class="poster poster-auth-2" style="height:90px;border-radius:12px;margin-bottom:12px;filter:brightness(1.25) saturate(.8)"></div><b style="font-size:.86rem">Coastal Daylight</b><p style="color:var(--mist);font-size:.78rem;margin-top:3px">Warm sand, turquoise surf and sunshine.</p></div>'
     +'</div>';
   } else if(tab==='profile'){
     if(State.isGuest){ content=lockedCard('your profile'); }
@@ -1744,7 +1758,7 @@ function _enterApp(){
   document.getElementById('app').style.display='block';
   buildShellNav(); Nav.go(Nav.page||'explore');
 }
-(function(){ try{ const savedTheme=localStorage.getItem('tidewell-theme'); if(savedTheme==='day'){ document.documentElement.setAttribute('data-theme','day'); State.theme='day'; } }catch(e){} })();
+(function(){ let mode='day';try{if(localStorage.getItem('tidewell-theme')==='night')mode='night';}catch(e){}document.documentElement.setAttribute('data-theme',mode);State.theme=mode;})();
 document.getElementById('loginForm').addEventListener('submit',e=>e.preventDefault());
 document.getElementById('authWaveSlot').innerHTML=waveBG();
 Auth.paintScenes();

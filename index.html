@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-theme="day">
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
@@ -174,6 +174,21 @@
   </div>
 </div>
 
+<!-- Phase 4: share selected text fields, never a private plan URL. -->
+<dialog id="shareDialog" class="phase4-dialog" aria-labelledby="shareHeading">
+ <div class="share-heading"><div><span class="eyebrow">Take the coast with you</span><h3 id="shareHeading">Share trip summary</h3></div><button type="button" class="iconbtn" aria-label="Close sharing" onclick="TripShare.close()">×</button></div>
+ <p class="feedback-hint">Choose what to include. Nothing is sent until you copy or share. Account details, identifiers and feedback are never included.</p>
+ <fieldset class="share-options"><legend>Include in summary</legend>
+ <label><input type="checkbox" data-share="name"> Trip name</label>
+ <label><input type="checkbox" data-share="dates"> Travel dates</label>
+ <label><input type="checkbox" data-share="group"> Traveller count</label>
+ <label><input type="checkbox" data-share="budget"> Budget &amp; estimated cost</label>
+ <label><input type="checkbox" data-share="itinerary"> Planned services</label>
+ </fieldset>
+ <textarea id="sharePreview" readonly rows="9" aria-label="Text to share"></textarea>
+ <div class="share-actions"><button type="button" class="btn btn-primary" onclick="TripShare.copy()">Copy summary</button><button type="button" id="nativeShare" class="btn btn-outline" onclick="TripShare.send()">Share via device</button><button type="button" class="btn btn-outline" onclick="TripShare.download()">Save text</button></div>
+ <p class="feedback-hint">Text snapshot only. Recipients cannot open or edit your private plan.</p>
+</dialog>
 <!-- ---------- COMPARE DIALOG ---------- -->
 <div class="scrim" id="compareScrim" onclick="CompareDialog.close()"></div>
 <div class="trip-dialog" id="compareDialog">
